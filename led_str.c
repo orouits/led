@@ -60,19 +60,41 @@ bool led_str_match(led_str_t* lstr, pcre2_code* regex) {
     return rc > 0;
 }
 
-bool led_str_match_offset(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop) {
+bool led_str_match_offset_group(led_str_t* lstr, pcre2_code* regex, int group, size_t* pzone_start, size_t* pzone_stop) {
     pcre2_match_data* match_data = pcre2_match_data_create_from_pattern(regex, NULL);
     int rc = pcre2_match(regex, (PCRE2_SPTR)lstr->str, lstr->len, 0, 0, match_data, NULL);
-    led_debug("led_str_match_offset: rc=%d ", rc);
-    if( rc > 0) {
+    led_debug("led_str_match_offset_group: rc=%d group=%d", rc, group);
+    bool matched = false;
+    if (rc > 0 && group >= 0 && group < rc) {
         PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
-        int iv = (rc - 1) * 2;
-        *pzone_start = ovector[iv];
-        *pzone_stop = ovector[iv + 1];
-        led_debug("led_str_match_offset: offset start=%d char=%c stop=%d char=%c", *pzone_start, lstr->str[*pzone_start], *pzone_stop, lstr->str[*pzone_stop]);
+        *pzone_start = (size_t)ovector[group * 2];
+        *pzone_stop = (size_t)ovector[group * 2 + 1];
+        led_debug("led_str_match_offset_group: start=%zu stop=%zu", *pzone_start, *pzone_stop);
+        matched = true;
     }
     pcre2_match_data_free(match_data);
-    return rc > 0;
+    return matched;
+}
+
+bool led_str_match_offset(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop) {
+    return led_str_match_offset_group(lstr, regex, 0, pzone_start, pzone_stop);
+}
+
+bool led_str_match_offset_selected(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop) {
+    pcre2_match_data* match_data = pcre2_match_data_create_from_pattern(regex, NULL);
+    int rc = pcre2_match(regex, (PCRE2_SPTR)lstr->str, lstr->len, 0, 0, match_data, NULL);
+    led_debug("led_str_match_offset_selected: rc=%d", rc);
+    bool matched = false;
+    if (rc > 0) {
+        PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
+        int group = rc - 1; /* last set capture group; group 0 when no captures */
+        *pzone_start = (size_t)ovector[group * 2];
+        *pzone_stop = (size_t)ovector[group * 2 + 1];
+        led_debug("led_str_match_offset_selected: group=%d start=%zu stop=%zu", group, *pzone_start, *pzone_stop);
+        matched = true;
+    }
+    pcre2_match_data_free(match_data);
+    return matched;
 }
 
 led_str_t* led_str_cut_next(led_str_t* lstr, led_uchar_t uc, led_str_t* stok) {

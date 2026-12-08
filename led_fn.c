@@ -34,7 +34,7 @@ bool led_zn_pre_process(led_fn_t* pfunc) {
 
     if (pfunc->regex) {
         led.line_prep.zone_start = led.line_prep.zone_stop = led_str_len(&led.line_prep.lstr);
-        rc = led_str_match_offset(&led.line_prep.lstr, pfunc->regex, &led.line_prep.zone_start, &led.line_prep.zone_stop);
+        rc = led_str_match_offset_selected(&led.line_prep.lstr, pfunc->regex, &led.line_prep.zone_start, &led.line_prep.zone_stop);
         if (!led.opt.output_match)
             led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, 0, led.line_prep.zone_start);
     }
@@ -106,7 +106,7 @@ void led_fn_impl_register_recall(led_fn_t* pfunc) {
     if (led_line_isinit(&led.line_reg[ir])) {
         if (pfunc->regex) {
             led.line_reg[ir].zone_start = led.line_reg[ir].zone_stop = led_str_len(&led.line_reg[ir].lstr);
-            led_str_match_offset(&led.line_reg[ir].lstr, pfunc->regex, &led.line_reg[ir].zone_start, &led.line_reg[ir].zone_stop);
+            led_str_match_offset_selected(&led.line_reg[ir].lstr, pfunc->regex, &led.line_reg[ir].zone_start, &led.line_reg[ir].zone_stop);
         }
         else {
             led.line_reg[ir].zone_start = 0;

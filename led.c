@@ -26,7 +26,7 @@
 #endif
 
 bool led_init_opt(led_str_t* arg) {
-    bool rc = led_str_match_pat(arg, "^-[a-zA-Z]+");
+    bool rc = led_str_match(arg, LED_REGEX_ARG_OPTION);
     if (rc) {
         led_debug("led_init_opt: arg option=%s", led_str_str(arg));
         led_str_foreach_uchar(arg) {
@@ -179,7 +179,7 @@ bool led_init_func(led_str_t* arg) {
 bool led_init_sel(led_str_t* arg) {
     led_debug("led_init_sel: %s", led_str_str(arg));
     bool rc = true;
-    if (led_str_match_pat(arg, "^\\+[0-9]+$") && led.sel.type_start == SEL_TYPE_REGEX) {
+    if (led_str_match(arg, LED_REGEX_PLUS_INTEGER) && led.sel.type_start == SEL_TYPE_REGEX) {
         led.sel.val_start = strtol(arg->str, NULL, 10);
         led_debug("led_init_sel: selector start: shift after regex=%d", led.sel.val_start);
     }
@@ -294,7 +294,7 @@ void led_init(size_t argc, char* argv[]) {
         if (arg_section == ARGS_SEC_FILES) {
             led.file_names = argv + foreach.i;
             led.file_count = argc - foreach.i;
-            
+
             // If we found at least one file on the command line, do not read from stdin.
             if (led.file_count > 0) {
                 led.opt.had_cmd_line_files = true;
@@ -738,7 +738,7 @@ int main(int argc, char* argv[]) {
     // Suppress unused parameter warning for argc argv on Windows
     (void)argc;
     (void)argv;
-    
+
     // On Windows, get wide-character command line arguments
     int wargc;
     wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);

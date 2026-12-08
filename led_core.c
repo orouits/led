@@ -100,26 +100,32 @@ pcre2_code* LED_REGEX_ALL_LINE;
 pcre2_code* LED_REGEX_ALL_PACKEDLINES;
 pcre2_code* LED_REGEX_BLANK_LINE;
 pcre2_code* LED_REGEX_INTEGER;
+pcre2_code* LED_REGEX_PLUS_INTEGER;
 pcre2_code* LED_REGEX_REGISTER;
 pcre2_code* LED_REGEX_FUNC;
 pcre2_code* LED_REGEX_FUNC2;
+pcre2_code* LED_REGEX_ARG_OPTION;
 
 void led_regex_init() {
     LED_REGEX_ALL_LINE = led_regex_compile("^.*$",0);
     LED_REGEX_ALL_PACKEDLINES = led_regex_compile(".*", PCRE2_DOTALL);
     LED_REGEX_BLANK_LINE = led_regex_compile("^[ \t]*$",0);
     LED_REGEX_INTEGER = led_regex_compile("^[0-9]+$",0);
+    LED_REGEX_PLUS_INTEGER = led_regex_compile("^\\+[0-9]+$",0);
     LED_REGEX_REGISTER = led_regex_compile("\\$R[0-9]?",0);
     LED_REGEX_FUNC = led_regex_compile("^[a-z0-9_]+/",0);
     LED_REGEX_FUNC2 = led_regex_compile("^[a-z0-9_]+:",0);
+    LED_REGEX_ARG_OPTION = led_regex_compile("^-[a-zA-Z]+",0);
 }
 
 void led_regex_free() {
     if (LED_REGEX_ALL_LINE != NULL) { pcre2_code_free(LED_REGEX_ALL_LINE); LED_REGEX_ALL_LINE = NULL; }
-    if (LED_REGEX_ALL_PACKEDLINES != NULL) { pcre2_code_free(LED_REGEX_ALL_LINE); LED_REGEX_ALL_LINE = NULL; }
+    if (LED_REGEX_ALL_PACKEDLINES != NULL) { pcre2_code_free(LED_REGEX_ALL_PACKEDLINES); LED_REGEX_ALL_PACKEDLINES = NULL; }
     if (LED_REGEX_BLANK_LINE != NULL) { pcre2_code_free(LED_REGEX_BLANK_LINE); LED_REGEX_BLANK_LINE = NULL; }
     if (LED_REGEX_INTEGER != NULL) { pcre2_code_free(LED_REGEX_INTEGER); LED_REGEX_INTEGER = NULL; }
+    if (LED_REGEX_PLUS_INTEGER != NULL) { pcre2_code_free(LED_REGEX_PLUS_INTEGER); LED_REGEX_PLUS_INTEGER = NULL; }
     if (LED_REGEX_REGISTER != NULL) { pcre2_code_free(LED_REGEX_REGISTER); LED_REGEX_REGISTER = NULL; }
     if (LED_REGEX_FUNC != NULL) { pcre2_code_free(LED_REGEX_FUNC); LED_REGEX_FUNC = NULL; }
     if (LED_REGEX_FUNC2 != NULL) { pcre2_code_free(LED_REGEX_FUNC2); LED_REGEX_FUNC2 = NULL; }
+    if (LED_REGEX_ARG_OPTION != NULL) { pcre2_code_free(LED_REGEX_ARG_OPTION); LED_REGEX_ARG_OPTION = NULL; }
 }

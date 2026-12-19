@@ -537,7 +537,6 @@ inline led_str_t* led_str_dirname(led_str_t* lstr) {
 #define LED_RGX_GROUP_MATCH 2
 
 extern pcre2_code* LED_REGEX_ALL_LINE;
-extern pcre2_code* LED_REGEX_ALL_PACKEDLINES;
 extern pcre2_code* LED_REGEX_BLANK_LINE;
 extern pcre2_code* LED_REGEX_INTEGER;
 extern pcre2_code* LED_REGEX_PLUS_INTEGER;
@@ -753,6 +752,7 @@ inline led_line_t* led_line_append_after_zn(led_line_t* pline, led_line_t* pline
 typedef struct {
     size_t id;
     pcre2_code* regex;
+    uint32_t subst_opts;
 
     struct {
         led_str_t lstr;

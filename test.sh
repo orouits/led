@@ -132,7 +132,7 @@ FLAG
 EXISTING LINE 3
 EXISTING LINE 4
 EOT
-    $SCRIPT_DIR/led -v -p 's/[^a]EXISTING.*LINE..$/replaced/'  -W$TEST_DIR/files_out/multiline.txt -f $TEST_DIR/files_in/multiline.txt || exit 1
+    $SCRIPT_DIR/led -v -p 's/[^a]EXISTING.*LINE..$/replaced/s'  -W$TEST_DIR/files_out/multiline.txt -f $TEST_DIR/files_in/multiline.txt || exit 1
 cat $TEST_DIR/files_out/multiline.txt
 fi
 
@@ -160,6 +160,15 @@ if [[ $TEST == 16 || $TEST == all ]]; then
     $SCRIPT_DIR/led -v -p 's/(?s)^PACK-BEGIN\n.*PACK-END$/PACKED-OK/' -W$TEST_DIR/files_out/pack_big.txt -f $TEST_DIR/files_in/pack_big.txt || exit 1
     test "$(cat $TEST_DIR/files_out/pack_big.txt)" = "PACKED-OK" || exit 1
     echo "big packed file: $(wc -c < $TEST_DIR/files_in/pack_big.txt) bytes in, $(wc -c < $TEST_DIR/files_out/pack_big.txt) bytes out OK"
+fi
+
+if [[ $TEST == 17 || $TEST == all ]]; then
+    echo -e "\ntest 17:"
+    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's//X/s' > $TEST_DIR/files_out/subst_default.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/subst_default.txt)" = "X" || exit 1
+    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's/^[AB]$/X/gm' > $TEST_DIR/files_out/subst_multiline.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/subst_multiline.txt)" = $'X\nX' || exit 1
+    echo "substitute compile flags OK"
 fi
 
 echo -e "\nfiles:"

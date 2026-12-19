@@ -93,8 +93,10 @@ include guard).
 
 ## Regex rules
 
-- Patterns are compiled with `PCRE2_UTF`; packed mode uses `PCRE2_DOTALL`
-  (`LED_REGEX_ALL_PACKEDLINES`).
+- Patterns are compiled with `PCRE2_UTF`; packed mode does not imply
+  `PCRE2_DOTALL`. Substitute options `s/m/x/i/U` set pattern compile flags
+  (`PCRE2_DOTALL`, `PCRE2_MULTILINE`, `PCRE2_EXTENDED`, `PCRE2_CASELESS`,
+  `PCRE2_UNGREEDY`); inline PCRE2 modifiers such as `(?s)` also work.
 - Compile once and free with `pcre2_code_free`; never compile per line or per
   call in a hot path. Prefer the precompiled `LED_REGEX_*` globals.
 - To add a built-in regex: `extern` it in `led.h`, define and compile it in

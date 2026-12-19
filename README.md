@@ -182,7 +182,7 @@ The first argument (arg0) is always a `regex`. It is used to identify a matching
 - if the regex is NOT defined (empty)
     - `function/`
     - `function//arg1`
-    - the default regex is used (`^.*$` in line mode, `.*` with DOTALL in packed mode)
+    - the default regex is used (`^.*$`; no implicit DOTALL, use the substitute `s` option or `(?s)` in packed mode)
     - the function is applied on the whole line
 
 - if the regex is defined
@@ -212,8 +212,15 @@ PCRE2 library substitution feature is used (see https://www.pcre.org/current/doc
 - replace: the replace string
 - opts: character sequence of PCRE2 options
     - g: PCRE2_SUBSTITUTE_GLOBAL
-    - e: PCRE2_SUBSTITUTE_EXTENDED
+    - e: PCRE2_SUBSTITUTE_EXTENDED (replacement string escapes; not PCRE2_EXTENDED)
     - l: PCRE2_SUBSTITUTE_LITERAL
+    - s: PCRE2_DOTALL (`.` matches newlines)
+    - m: PCRE2_MULTILINE (`^`/`$` match at internal newlines)
+    - x: PCRE2_EXTENDED (ignore pattern whitespace/comments)
+    - i: PCRE2_CASELESS
+    - U: PCRE2_UNGREEDY
+
+The `s`, `m`, `x`, `i`, `U` options are applied when the regex is compiled; they cannot be changed by `pcre2_substitute()`. Inline PCRE2 modifiers such as `(?s)` or `(?sm)` work too. Without a regex, the default `^.*$` only matches the whole input when DOTALL is enabled (`s` option or `(?s)`).
 
 ### Delete function
 
@@ -456,7 +463,7 @@ Copy a register value (or part of the value) to line
 ### Selector options
 
 - `-n` invert selection
-- `-p` pack contiguous selected lines in one multi-line before function processing (regexes are compiled with `PCRE2_DOTALL`, so `.` matches newlines)
+- `-p` pack contiguous selected lines in one multi-line before function processing (does not imply `PCRE2_DOTALL`; use `(?s)` or the substitute `s` option for `.` to match newlines)
 - `-s` output only selected
 
 ### Processor options

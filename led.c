@@ -152,17 +152,12 @@ bool led_init_func(led_str_t* arg) {
         led_assert(pfunc->id < led_fn_table_size(), LED_ERR_ARG, "Unknown function: %s", led_str_str(&fname));
         led_assert(led_fn_table_descriptor(pfunc->id)->impl != NULL, LED_ERR_ARG, "Function not yet implemented in: %s", led_fn_table_descriptor(pfunc->id)->long_name);
 
-        // compile zone regex if given
+        bool is_substitute = led_str_equal_str(&fname, "s") || led_str_equal_str(&fname, "substitute");
+
+        // get the zone regex source; compile it after the arguments because
+        // substitute options can carry regex compile flags.
         led_str_t regx;
         led_str_cut_next(arg, fsep, &regx);
-        if (!led_str_isempty(&regx)) {
-            led_debug("led_init_func: regex found=%s", led_str_str(&regx));
-            pfunc->regex = led_str_regex_compile(&regx, led.opt.pack_selected ? PCRE2_DOTALL: 0);
-        }
-        else {
-            led_debug("led_init_func: regex NOT found, no zone selection");
-            pfunc->regex = NULL;
-        }
 
         // store func arguments
         while (!led_str_isempty(arg)) {
@@ -171,6 +166,65 @@ bool led_init_func(led_str_t* arg) {
             led_str_t* farg = &(pfunc->arg[pfunc->arg_count++].lstr);
             led_str_cut_next(arg, fsep, farg);
             led_debug("led_init_func: function argument found=%s", led_str_str(farg));
+        }
+
+        // substitute options: g/e/l are pcre2_substitute options, s/m/x/i/U
+        // are pattern compile options (PCRE2_DOTALL, MULTILINE, EXTENDED,
+        // CASELESS, UNGREEDY).
+        uint32_t compile_opts = 0;
+        pfunc->subst_opts = 0;
+        if (is_substitute && pfunc->arg_count > 1) {
+            led_str_foreach_uchar(&pfunc->arg[1].lstr) {
+                switch (foreach.uc) {
+                    case 'g':
+                        pfunc->subst_opts |= PCRE2_SUBSTITUTE_GLOBAL;
+                        break;
+                    case 'e':
+                        pfunc->subst_opts |= PCRE2_SUBSTITUTE_EXTENDED;
+                        break;
+                    case 'l':
+                        pfunc->subst_opts |= PCRE2_SUBSTITUTE_LITERAL;
+                        break;
+                    case 's':
+                        compile_opts |= PCRE2_DOTALL;
+                        break;
+                    case 'm':
+                        compile_opts |= PCRE2_MULTILINE;
+                        break;
+                    case 'x':
+                        compile_opts |= PCRE2_EXTENDED;
+                        break;
+                    case 'i':
+                        compile_opts |= PCRE2_CASELESS;
+                        break;
+                    case 'U':
+                        compile_opts |= PCRE2_UNGREEDY;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+
+        if (!led_str_isempty(&regx)) {
+            led_debug("led_init_func: regex found=%s compile_opts=0x%x", led_str_str(&regx), compile_opts);
+            pfunc->regex = led_str_regex_compile(&regx, compile_opts);
+        }
+        else if (is_substitute) {
+            // The default substitute pattern is the whole input. Extra compile
+            // flags require a dedicated compiled pattern; otherwise use the
+            // shared line default.
+            if (compile_opts != 0) {
+                led_debug("led_init_func: substitute default regex compile_opts=0x%x", compile_opts);
+                pfunc->regex = led_regex_compile("^.*$", compile_opts);
+            }
+            else {
+                pfunc->regex = LED_REGEX_ALL_LINE;
+            }
+        }
+        else {
+            led_debug("led_init_func: regex NOT found, no zone selection");
+            pfunc->regex = NULL;
         }
     }
     return is_func;
@@ -395,6 +449,7 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
 \n\
 ## Processor options\n\
     -m          output only processed matching zone when regex is used\n\
+    substitute  opts: g/e/l (substitution), s/m/x/i/U (regex compile)\n\
 \n\
 ## Processor functions:\n\n\
 "

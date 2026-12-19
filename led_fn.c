@@ -145,34 +145,17 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* so
         }
     }
 
-    //TODO: must be optimized, should be done at initialization
-    uint32_t opts = PCRE2_SUBSTITUTE_OVERFLOW_LENGTH;
-    if (pfunc->arg_count > 1) {
-        led_str_foreach_uchar(&pfunc->arg[1].lstr)
-            switch (foreach.uc) {
-                case 'g':
-                    opts |= PCRE2_SUBSTITUTE_GLOBAL;
-                    break;
-                case 'e':
-                    opts |= PCRE2_SUBSTITUTE_EXTENDED;
-                    break;
-                case 'l':
-                    opts |= PCRE2_SUBSTITUTE_LITERAL;
-                    break;
-                default:
-                    break;
-            }
-    }
-
-    if (!pfunc->regex)
-        pfunc->regex = led.opt.pack_selected ? LED_REGEX_ALL_PACKEDLINES: LED_REGEX_ALL_LINE;
+    // pcre2_substitute options are prepared at init time; compile-time
+    // options (DOTALL, MULTILINE, ...) are already baked into pfunc->regex.
+    uint32_t opts = PCRE2_SUBSTITUTE_OVERFLOW_LENGTH | pfunc->subst_opts;
+    pcre2_code* regex = pfunc->regex ? pfunc->regex : LED_REGEX_ALL_LINE;
 
     led_line_init(soutput);
     led_debug("led_fn_helper_substitute: Substitute input line (len=%lu) to sreplace (len=%lu)", led_str_len(sinput), led_str_len(&sreplace->lstr));
     for (;;) {
         PCRE2_SIZE len = soutput->cap;
         int rc = pcre2_substitute(
-            pfunc->regex,
+            regex,
             (PCRE2_UCHAR*)led_str_str(sinput),
             led_str_len(sinput),
             0,

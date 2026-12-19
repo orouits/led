@@ -136,6 +136,32 @@ EOT
 cat $TEST_DIR/files_out/multiline.txt
 fi
 
+if [[ $TEST == 15 || $TEST == all ]]; then
+    echo -e "\ntest 15:"
+    BIG_LINE_LEN=600000
+    {
+        printf 'BIGLINE:'
+        head -c $BIG_LINE_LEN /dev/zero | tr '\0' 'x'
+        printf ':TAIL\n'
+    } > $TEST_DIR/files_in/bigline.txt
+    $SCRIPT_DIR/led -v 's/^BIGLINE:(x+):TAIL$/BIGLINE:$1:OK/' -W$TEST_DIR/files_out/bigline.txt -f $TEST_DIR/files_in/bigline.txt || exit 1
+    test $(wc -c < $TEST_DIR/files_out/bigline.txt) -eq $((8 + BIG_LINE_LEN + 3 + 1)) || exit 1
+    test "$(tail -c 4 $TEST_DIR/files_out/bigline.txt)" = ":OK" || exit 1
+    echo "big line: $(wc -c < $TEST_DIR/files_out/bigline.txt) bytes OK"
+fi
+
+if [[ $TEST == 16 || $TEST == all ]]; then
+    echo -e "\ntest 16:"
+    {
+        printf 'PACK-BEGIN\n'
+        for i in {1..400}; do printf 'PACK-LINE-%03d-xxxxxxxxxxxxxxxxxxxxxxxx\n' "$i"; done
+        printf 'PACK-END\n'
+    } > $TEST_DIR/files_in/pack_big.txt
+    $SCRIPT_DIR/led -v -p 's/(?s)^PACK-BEGIN\n.*PACK-END$/PACKED-OK/' -W$TEST_DIR/files_out/pack_big.txt -f $TEST_DIR/files_in/pack_big.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/pack_big.txt)" = "PACKED-OK" || exit 1
+    echo "big packed file: $(wc -c < $TEST_DIR/files_in/pack_big.txt) bytes in, $(wc -c < $TEST_DIR/files_out/pack_big.txt) bytes out OK"
+fi
+
 echo -e "\nfiles:"
 ls -1 $TEST_DIR/files_in/*
 ls -1 $TEST_DIR/files_out/*

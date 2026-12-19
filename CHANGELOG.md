@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Release NEXT
+
+- Dynamic line memory management to resolve size limits.
+- FIX various string operation bugs
+
 ## Release 1.0.4
 
 - FIX UTF-8 commandline args (10)

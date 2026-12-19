@@ -531,6 +531,7 @@ void led_file_stdout() {
 
 bool led_file_next() {
     led_debug("led_file_next: ---------------------------------------------------");
+    led_line_free_all();
 
     if (led.opt.file_out && led.file_out.file && ! (led.opt.file_out == LED_OUTPUT_FILE_WRITE || led.opt.file_out == LED_OUTPUT_FILE_APPEND)) {
         led_file_close_out();
@@ -570,18 +571,13 @@ bool led_file_next() {
 bool led_process_read() {
     led_debug("led_process_read: ");
     if (!led_line_isinit(&led.line_read)) {
-        led_str_init(&led.line_read.lstr, fgets(led.line_read.buf, sizeof led.line_read.buf, led.file_in.file), sizeof led.line_read.buf);
-        if (led_line_isinit(&led.line_read)) {
-            led_str_trunk_uchar(&led.line_read.lstr, '\n');
-            led.line_read.zone_start = 0;
-            led.line_read.zone_stop = led.line_read.lstr.len;
-            led.line_read.selected = false;
+        if (led_line_read(&led.line_read, led.file_in.file)) {
             led.sel.total_count++;
             led.report.line_read_count++;
-            led_debug("led_process_read: read line num=%d len=%d", led.sel.total_count, led.line_read.lstr.len);
+            led_debug("led_process_read: read line num=%lu len=%lu", led.sel.total_count, led.line_read.lstr.len);
         }
         else
-            led_debug("led_process_read: read line num=%d is NULL", led.sel.total_count);
+            led_debug("led_process_read: read line num=%lu is NULL", led.sel.total_count);
     }
     return led_line_isinit(&led.line_read);
 }
@@ -589,8 +585,8 @@ bool led_process_read() {
 void led_process_write() {
     led_debug("led_process_write: ");
     if (led_line_isinit(&led.line_write)) {
-        led_debug("led_process_write: write line num=%d len=%d", led.sel.total_count, led_str_len(&led.line_write.lstr));
-        led_str_app_uchar(&led.line_write.lstr, '\n');
+        led_debug("led_process_write: write line num=%lu len=%lu", led.sel.total_count, led_str_len(&led.line_write.lstr));
+        led_line_app_uchar(&led.line_write, '\n');
         led_debug("led_process_write: write line to file=%s", led_str_str(&led.file_out.name));
         fwrite(led_str_str(&led.line_write.lstr), sizeof *led_str_str(&led.line_write.lstr), led_str_len(&led.line_write.lstr), led.file_out.file);
         fflush(led.file_out.file);
@@ -656,8 +652,8 @@ bool led_process_selector() {
             if (!(led.opt.filter_blank && led_str_isblank(&led.line_read.lstr))) {
                 if (led_line_isinit(&led.line_prep)) {
                     if (led_str_iscontent(&led.line_prep.lstr))
-                        led_str_app_uchar(&led.line_prep.lstr, '\n');
-                    led_str_app(&led.line_prep.lstr, &led.line_read.lstr);
+                        led_line_app_uchar(&led.line_prep, '\n');
+                    led_line_app(&led.line_prep, &led.line_read);
                 }
                 else
                     led_line_cpy(&led.line_prep, &led.line_read);

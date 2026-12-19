@@ -36,7 +36,7 @@ bool led_zn_pre_process(led_fn_t* pfunc) {
         led.line_prep.zone_start = led.line_prep.zone_stop = led_str_len(&led.line_prep.lstr);
         rc = led_str_match_offset_selected(&led.line_prep.lstr, pfunc->regex, &led.line_prep.zone_start, &led.line_prep.zone_stop);
         if (!led.opt.output_match)
-            led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, 0, led.line_prep.zone_start);
+            led_line_app_zn(&led.line_write, &led.line_prep.lstr, 0, led.line_prep.zone_start);
     }
     else {
         led.line_prep.zone_start = 0;
@@ -49,7 +49,7 @@ bool led_zn_pre_process(led_fn_t* pfunc) {
 
 void led_zn_post_process() {
     if (!led.opt.output_match)
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_stop, led.line_prep.lstr.len);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_stop, led.line_prep.lstr.len);
 }
 
 //-----------------------------------------------
@@ -74,7 +74,7 @@ void led_fn_impl_register(led_fn_t* pfunc) {
                 int iv = (rc - 1) * 2;
                 led_debug("led_fn_impl_register: match_offset values %d %d", ovector[iv], ovector[iv+1]);
                 led_line_init(&led.line_reg[ir]);
-                led_str_app_zn(&led.line_reg[ir].lstr, &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
+                led_line_app_zn(&led.line_reg[ir], &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
                 led_debug("led_fn_impl_register: register value %d (%s)", ir, led_str_str(&led.line_reg[ir].lstr));
             }
         }
@@ -85,7 +85,7 @@ void led_fn_impl_register(led_fn_t* pfunc) {
                     int iv = foreach.i * 2;
                     led_debug("led_fn_impl_register: match_offset values %d %d", ovector[iv], ovector[iv+1]);
                     led_line_init(&led.line_reg[foreach.i]);
-                    led_str_app_zn(&led.line_reg[foreach.i].lstr, &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
+                    led_line_app_zn(&led.line_reg[foreach.i], &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
                     led_debug("led_fn_impl_register: register value %d (%s)", foreach.i, led_str_str(&led.line_reg[foreach.i].lstr));
                 }
         }
@@ -113,7 +113,7 @@ void led_fn_impl_register_recall(led_fn_t* pfunc) {
             led.line_reg[ir].zone_stop = led_str_len(&led.line_reg[ir].lstr);
         }
         led_line_init(&led.line_write);
-        led_str_app_zn(&led.line_write.lstr, &led.line_reg[ir].lstr, led.line_reg[ir].zone_start, led.line_reg[ir].zone_stop);
+        led_line_app_zn(&led.line_write, &led.line_reg[ir].lstr, led.line_reg[ir].zone_start, led.line_reg[ir].zone_stop);
     }
     else {
         // no change to current line if register is not init
@@ -121,13 +121,12 @@ void led_fn_impl_register_recall(led_fn_t* pfunc) {
     }
 }
 
-void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_str_t* soutput) {
-    led_str_decl(sreplace, LED_BUF_MAX);
-    led_debug("led_fn_helper_substitute: Replace registers in substitute string (len=%d) %s", led_str_len(&pfunc->arg[0].lstr), led_str_str(&pfunc->arg[0].lstr));
+void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* soutput) {
+    led_line_t* sreplace = &led.line_tmp[0];
+    led_line_init(sreplace);
+    led_debug("led_fn_helper_substitute: Replace registers in substitute string (len=%lu) %s", led_str_len(&pfunc->arg[0].lstr), led_str_str(&pfunc->arg[0].lstr));
 
     led_str_foreach_uchar(&pfunc->arg[0].lstr) {
-        if (led_str_isfull(&sreplace)) break;
-
         if (foreach.uc == '$' && led_str_uchar_at(&pfunc->arg[0].lstr, foreach.i_next) == 'R') {
             size_t ir = 0;
             // set next position after "$R".
@@ -138,17 +137,16 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_str_t* sou
                 ir = led_str_uchar_at(&pfunc->arg[0].lstr, foreach.i_next++) - '0';
             }
             led_debug("led_fn_helper_substitute: Replace register %lu found at %lu next chars at %lu", ir, foreach.i, foreach.i_next) ;
-            led_str_foreach_uchar(&led.line_reg[ir].lstr)
-                led_str_app_uchar(&sreplace, foreach.uc);
+            led_line_app_zn(sreplace, &led.line_reg[ir].lstr, 0, led.line_reg[ir].lstr.len);
         }
         else {
             // led_debug("led_fn_helper_substitute: append to sreplace %c", c);
-            led_str_app_uchar(&sreplace, foreach.uc);
+            led_line_app_uchar(sreplace, foreach.uc);
         }
     }
 
     //TODO: must be optimized, should be done at initialization
-    uint32_t opts = 0;
+    uint32_t opts = PCRE2_SUBSTITUTE_OVERFLOW_LENGTH;
     if (pfunc->arg_count > 1) {
         led_str_foreach_uchar(&pfunc->arg[1].lstr)
             switch (foreach.uc) {
@@ -169,26 +167,37 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_str_t* sou
     if (!pfunc->regex)
         pfunc->regex = led.opt.pack_selected ? LED_REGEX_ALL_PACKEDLINES: LED_REGEX_ALL_LINE;
 
-    led_debug("led_fn_helper_substitute: Substitute input line (len=%d) to sreplace (len=%d)", led_str_len(sinput), led_str_len(&sreplace));
-    PCRE2_SIZE len = led_str_size(soutput);
-    int rc = pcre2_substitute(
-        pfunc->regex,
-        (PCRE2_UCHAR*)led_str_str(sinput),
-        led_str_len(sinput),
-        0,
-        opts,
-        NULL,
-        NULL,
-        (PCRE2_UCHAR*)led_str_str(&sreplace),
-        led_str_len(&sreplace),
-        (PCRE2_UCHAR*)led_str_str(soutput),
-        &len);
-    led_assert_pcre(rc);
-    soutput->len = len;
+    led_line_init(soutput);
+    led_debug("led_fn_helper_substitute: Substitute input line (len=%lu) to sreplace (len=%lu)", led_str_len(sinput), led_str_len(&sreplace->lstr));
+    for (;;) {
+        PCRE2_SIZE len = soutput->cap;
+        int rc = pcre2_substitute(
+            pfunc->regex,
+            (PCRE2_UCHAR*)led_str_str(sinput),
+            led_str_len(sinput),
+            0,
+            opts,
+            NULL,
+            NULL,
+            (PCRE2_UCHAR*)sreplace->buf,
+            led_str_len(&sreplace->lstr),
+            (PCRE2_UCHAR*)soutput->buf,
+            &len);
+        if (rc == PCRE2_ERROR_NOMEMORY && len != PCRE2_UNSET && len > soutput->cap) {
+            led_line_ensure(soutput, (size_t)len);
+            continue;
+        }
+        led_assert_pcre(rc);
+        soutput->lstr.str = soutput->buf;
+        soutput->lstr.len = (size_t)len;
+        soutput->lstr.size = soutput->cap;
+        soutput->buf[len] = '\0';
+        break;
+    }
 }
 
 void led_fn_impl_substitute(led_fn_t* pfunc) {
-    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, led_str_init_buf(&led.line_write.lstr,led.line_write.buf));
+    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, &led.line_write);
 }
 
 void led_fn_impl_delete(led_fn_t* pfunc) {
@@ -207,33 +216,32 @@ void led_fn_impl_delete_blank(led_fn_t* pfunc) {
     if (led_str_isempty(&led.line_prep.lstr) || led_str_isblank(&led.line_prep.lstr))
         led_line_reset(&led.line_write);
     else
-        led_str_cpy(&led.line_write.lstr, &led.line_prep.lstr);
+        led_line_cpy(&led.line_write, &led.line_prep);
 }
 
 void led_fn_impl_insert(led_fn_t* pfunc) {
-    led_str_decl(newline, LED_BUF_MAX);
-    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, &newline);
+    led_line_t* newline = &led.line_tmp[1];
+    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, newline);
 
-    led_str_init_buf(&led.line_write.lstr, led.line_write.buf);
-    led_str_empty(&led.line_write.lstr);
+    led_line_init(&led.line_write);
     size_t lcount = pfunc->arg_count > 1 ? pfunc->arg[1].uval : 1;
     led_foreach_int(lcount) {
-        led_str_app(&led.line_write.lstr, &newline);
-        led_str_app_uchar(&led.line_write.lstr, '\n');
+        led_line_app_zn(&led.line_write, &newline->lstr, 0, newline->lstr.len);
+        led_line_app_uchar(&led.line_write, '\n');
     }
-    led_str_app(&led.line_write.lstr, &led.line_prep.lstr);
+    led_line_app_zn(&led.line_write, &led.line_prep.lstr, 0, led.line_prep.lstr.len);
 }
 
 void led_fn_impl_append(led_fn_t* pfunc) {
-    led_str_decl(newline, LED_BUF_MAX);
-    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, &newline);
+    led_line_t* newline = &led.line_tmp[1];
+    led_fn_helper_substitute(pfunc, &led.line_prep.lstr, newline);
 
-    led_str_init_buf(&led.line_write.lstr,led.line_write.buf);
-    led_str_cpy(&led.line_write.lstr, &led.line_prep.lstr);
+    led_line_init(&led.line_write);
+    led_line_app_zn(&led.line_write, &led.line_prep.lstr, 0, led.line_prep.lstr.len);
     size_t lcount = pfunc->arg_count > 1 ? pfunc->arg[1].uval : 1;
     led_foreach_int(lcount) {
-        led_str_app_uchar(&led.line_write.lstr, '\n');
-        led_str_app(&led.line_write.lstr, &newline);;
+        led_line_app_uchar(&led.line_write, '\n');
+        led_line_app_zn(&led.line_write, &newline->lstr, 0, newline->lstr.len);
     }
 }
 
@@ -311,12 +319,12 @@ void led_fn_impl_translate(led_fn_t* pfunc) {
         led_str_foreach_uchar(&pfunc->arg[0].lstr) {
             if (foreach.uc == uc) {
                 if ((uct = led_str_uchar_n(&pfunc->arg[1].lstr, foreach.uc_count)))
-                    led_str_app_uchar(&led.line_write.lstr, uct);
+                    led_line_app_uchar(&led.line_write, uct);
                 break;
             }
         }
         if (!uct)
-            led_str_app_uchar(&led.line_write.lstr, uc);
+            led_line_app_uchar(&led.line_write, uc);
     }
 
     led_zn_post_process();
@@ -326,7 +334,7 @@ void led_fn_impl_case_lower(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-        led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
+        led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
 
     led_zn_post_process();
 }
@@ -335,7 +343,7 @@ void led_fn_impl_case_upper(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-        led_str_app_uchar(&led.line_write.lstr, led_uchar_toupper(foreach.uc));
+        led_line_app_uchar(&led.line_write, led_uchar_toupper(foreach.uc));
 
     led_zn_post_process();
 }
@@ -343,10 +351,10 @@ void led_fn_impl_case_upper(led_fn_t* pfunc) {
 void led_fn_impl_case_first(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
-    led_str_app_uchar(&led.line_write.lstr, led_uchar_toupper(led_str_uchar_next(&led.line_prep.lstr, led.line_prep.zone_start, &led.line_prep.zone_start)));
+    led_line_app_uchar(&led.line_write, led_uchar_toupper(led_str_uchar_next(&led.line_prep.lstr, led.line_prep.zone_start, &led.line_prep.zone_start)));
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-        led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
+        led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
 
     led_zn_post_process();
 }
@@ -358,8 +366,8 @@ void led_fn_impl_case_camel(led_fn_t* pfunc) {
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         bool isword = led_uchar_isalnum(foreach.uc) || foreach.uc == '_';
         if (isword) {
-            if (wasword) led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
-            else led_str_app_uchar(&led.line_write.lstr, led_uchar_toupper(foreach.uc));
+            if (wasword) led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
+            else led_line_app_uchar(&led.line_write, led_uchar_toupper(foreach.uc));
         }
         wasword = isword;
     }
@@ -373,9 +381,9 @@ void led_fn_impl_case_snake(led_fn_t* pfunc) {
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         led_uchar_t ucnext = led_str_uchar_at(&led.line_write.lstr, foreach.i_next);
         if (led_uchar_isalnum(foreach.uc))
-            led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
+            led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
         else if (ucnext != '_')
-            led_str_app_uchar(&led.line_write.lstr, '_');
+            led_line_app_uchar(&led.line_write, '_');
     }
 
     led_zn_post_process();
@@ -386,9 +394,9 @@ void led_fn_impl_quote_base(led_fn_t* pfunc, led_uchar_t q) {
 
     if (! (led_str_uchar_at(&led.line_prep.lstr, led.line_prep.zone_start) == q && led_str_uchar_at(&led.line_prep.lstr, led.line_prep.zone_stop - 1) == q) ) {
         led_debug("led_fn_impl_quote_base: quote active");
-        led_str_app_uchar(&led.line_write.lstr, q);
+        led_line_app_uchar(&led.line_write, q);
         led_line_append_zn(&led.line_write, &led.line_prep);
-        led_str_app_uchar(&led.line_write.lstr, q);
+        led_line_app_uchar(&led.line_write, q);
     }
     else
         led_line_append_zn(&led.line_write, &led.line_prep);
@@ -413,7 +421,7 @@ void led_fn_impl_quote_remove(led_fn_t* pfunc) {
             break;
         }
     if (found)
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start + 1, led.line_prep.zone_stop - 1);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start + 1, led.line_prep.zone_stop - 1);
     else
         led_line_append_zn(&led.line_write, &led.line_prep);
 
@@ -427,14 +435,14 @@ void led_fn_impl_trim(led_fn_t* pfunc) {
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         if (!led_uchar_isspace(foreach.uc)) {
-            led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, foreach.i, led.line_prep.zone_stop);
+            led_line_app_zn(&led.line_write, &led.line_prep.lstr, foreach.i, led.line_prep.zone_stop);
             break;
         }
     }
 
     led_str_foreach_uchar_zn_r(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         if (!led_uchar_isspace(foreach.uc)) {
-            led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, foreach.i_next);
+            led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, foreach.i_next);
             break;
         }
     }
@@ -447,7 +455,7 @@ void led_fn_impl_trim_left(led_fn_t* pfunc) {
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         if (!led_uchar_isspace(foreach.uc)) {
-            led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, foreach.i, led.line_prep.zone_stop);
+            led_line_app_zn(&led.line_write, &led.line_prep.lstr, foreach.i, led.line_prep.zone_stop);
             break;
         }
     }
@@ -460,7 +468,7 @@ void led_fn_impl_trim_right(led_fn_t* pfunc) {
 
     led_str_foreach_uchar_zn_r(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop) {
         if (!led_uchar_isspace(foreach.uc)) {
-            led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, foreach.i_next);
+            led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, foreach.i_next);
             break;
         }
     }
@@ -471,42 +479,59 @@ void led_fn_impl_trim_right(led_fn_t* pfunc) {
 void led_fn_impl_base64_encode(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
-    char b64buf[LED_BUF_MAX];
+    led_line_t* b64line = &led.line_tmp[1];
+    led_line_init(b64line);
     base64_encodestate base64_state;
-	size_t count = 0;
+    size_t count = 0;
+    size_t inlen = led.line_prep.zone_stop - led.line_prep.zone_start;
+    led_assert(inlen <= INT_MAX, LED_ERR_INTERNAL, "Base64 input too large");
+    size_t blocks = inlen / 3 + (inlen % 3 != 0);
+    led_assert(blocks <= (SIZE_MAX - 2) / 4, LED_ERR_INTERNAL, "Base64 output too large");
+    led_line_ensure(b64line, blocks * 4 + 2);
 
-	base64_init_encodestate(&base64_state);
-	count = base64_encode_block(
+    base64_init_encodestate(&base64_state);
+    count = base64_encode_block(
         led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start),
-        led.line_prep.zone_stop - led.line_prep.zone_start,
-        b64buf,
+        (int)inlen,
+        b64line->buf,
         &base64_state);
-	count += base64_encode_blockend(
-        b64buf + count,
+    count += base64_encode_blockend(
+        b64line->buf + count,
         &base64_state);
     // remove newline and final 0
-    b64buf[count - 1] = '\0';
+    count--;
+    b64line->buf[count] = '\0';
+    b64line->lstr.str = b64line->buf;
+    b64line->lstr.len = count;
+    b64line->lstr.size = b64line->cap;
 
-    led_str_app_str(&led.line_write.lstr, b64buf);
+    led_line_app_zn(&led.line_write, &b64line->lstr, 0, b64line->lstr.len);
     led_zn_post_process();
 }
 
 void led_fn_impl_base64_decode(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
-    char b64buf[LED_BUF_MAX];
-	base64_decodestate base64_state;
-	size_t count = 0;
+    led_line_t* b64line = &led.line_tmp[1];
+    led_line_init(b64line);
+    base64_decodestate base64_state;
+    size_t count = 0;
+    size_t inlen = led.line_prep.zone_stop - led.line_prep.zone_start;
+    led_assert(inlen <= INT_MAX, LED_ERR_INTERNAL, "Base64 input too large");
+    led_line_ensure(b64line, inlen + 1);
 
-	base64_init_decodestate(&base64_state);
-	count = base64_decode_block(
+    base64_init_decodestate(&base64_state);
+    count = base64_decode_block(
         led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start),
-        led.line_prep.zone_stop - led.line_prep.zone_start,
-        b64buf,
+        (int)inlen,
+        b64line->buf,
         &base64_state);
-    b64buf[count] = '\0';
+    b64line->buf[count] = '\0';
+    b64line->lstr.str = b64line->buf;
+    b64line->lstr.len = count;
+    b64line->lstr.size = b64line->cap;
 
-    led_str_app_str(&led.line_write.lstr, b64buf);
+    led_line_app_zn(&led.line_write, &b64line->lstr, 0, b64line->lstr.len);
     led_zn_post_process();
 }
 
@@ -520,7 +545,7 @@ void led_fn_impl_url_encode(led_fn_t* pfunc) {
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
         // we encode UTF8 chars byte per byte.
         if (led_uchar_isalnum(foreach.uc) || led_uchar_in_str(foreach.uc, NOTRESERVED))
-            led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+            led_line_app_uchar(&led.line_write, foreach.uc);
         else {
             led_uchar_t uc = foreach.uc;
             size_t uc_size = foreach.uc_size;
@@ -528,7 +553,7 @@ void led_fn_impl_url_encode(led_fn_t* pfunc) {
                 uint8_t cbyte = uc >> (8*(uc_size-1 - foreach.i));
                 pcbuf[1] = HEX[(cbyte >> 4) & 0x0F];
                 pcbuf[2] = HEX[cbyte & 0x0F];
-                led_str_app_str(&led.line_write.lstr, pcbuf);
+                led_line_app_str(&led.line_write, pcbuf);
             }
         }
     led_zn_post_process();
@@ -542,10 +567,10 @@ void led_fn_impl_shell_escape(led_fn_t* pfunc) {
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
         if (led_uchar_isalnum(foreach.uc) || led_str_has_uchar(&table, foreach.uc))
-            led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+            led_line_app_uchar(&led.line_write, foreach.uc);
         else {
-            led_str_app_uchar(&led.line_write.lstr, '\\');
-            led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+            led_line_app_uchar(&led.line_write, '\\');
+            led_line_app_uchar(&led.line_write, foreach.uc);
         }
 
     led_zn_post_process();
@@ -559,7 +584,7 @@ void led_fn_impl_shell_unescape(led_fn_t* pfunc) {
         if (!prev_is_esc && foreach.uc == '\\')
             prev_is_esc = true;
         else
-            led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+            led_line_app_uchar(&led.line_write, foreach.uc);
     }
     led_zn_post_process();
 }
@@ -567,11 +592,17 @@ void led_fn_impl_shell_unescape(led_fn_t* pfunc) {
 void led_fn_impl_realpath(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
+    led_line_t* resolved = &led.line_tmp[1];
+#ifdef PATH_MAX
+    led_line_ensure(resolved, PATH_MAX + 1);
+#else
+    led_line_ensure(resolved, LED_BUF_MIN);
+#endif
     char c = led.line_prep.buf[led.line_prep.zone_stop]; // temporary save this char for realpath function
     led.line_prep.buf[led.line_prep.zone_stop] = '\0';
-    if (realpath(led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start), led.line_write.buf + led_str_len(&led.line_write.lstr)) != NULL ) {
+    if (realpath(led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start), resolved->buf) != NULL ) {
         led.line_prep.buf[led.line_prep.zone_stop] = c;
-        led_str_init_buf(&led.line_write.lstr, led.line_write.buf);
+        led_line_app_str(&led.line_write, resolved->buf);
     }
     else {
         led.line_prep.buf[led.line_prep.zone_stop] = c;
@@ -584,7 +615,7 @@ void led_fn_impl_dirname(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
     const char* dir = dirname(led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start));
-    if (dir != NULL) led_str_app_str(&led.line_write.lstr, dir);
+    if (dir != NULL) led_line_app_str(&led.line_write, dir);
     else led_line_append_zn(&led.line_write, &led.line_prep);
 
     led_zn_post_process();
@@ -594,7 +625,7 @@ void led_fn_impl_basename(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
     const char* fname = basename(led_str_str_at(&led.line_prep.lstr, led.line_prep.zone_start));
-    if (fname != NULL) led_str_app_str(&led.line_write.lstr, fname);
+    if (fname != NULL) led_line_app_str(&led.line_write, fname);
     else led_line_append_zn(&led.line_write, &led.line_prep);
 
     led_zn_post_process();
@@ -604,7 +635,7 @@ void led_fn_impl_revert(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
     led_str_foreach_uchar_zn_r(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-        led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+        led_line_app_uchar(&led.line_write, foreach.uc);
 
     led_zn_post_process();
 }
@@ -623,7 +654,7 @@ void led_fn_impl_field_base(led_fn_t* pfunc, const char* field_sep) {
         if (was_sep && !is_sep) n++;
         if (n == field_n) {
             if (is_sep) break;
-            led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+            led_line_app_uchar(&led.line_write, foreach.uc);
         }
         was_sep = is_sep;
     }
@@ -639,7 +670,7 @@ void led_fn_impl_field_mixed(led_fn_t* pfunc) { led_fn_impl_field_base(pfunc, ",
 void led_fn_impl_join(led_fn_t* pfunc) {
     (void) pfunc;
     led_str_foreach_uchar(&led.line_prep.lstr) {
-        if (foreach.uc != '\n') led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+        if (foreach.uc != '\n') led_line_app_uchar(&led.line_write, foreach.uc);
     }
 }
 
@@ -649,7 +680,7 @@ void led_fn_impl_split_base(led_fn_t* pfunc, const char* field_sep) {
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led_str_len(&led.line_prep.lstr)) {
         if ( led_str_has_uchar(&sepsval, foreach.uc) ) foreach.uc = '\n';
-        led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+        led_line_app_uchar(&led.line_write, foreach.uc);
     }
     led_zn_post_process();
 }
@@ -663,7 +694,7 @@ void led_fn_impl_randomize_base(led_fn_t* pfunc, const char* charset, size_t len
     led_zn_pre_process(pfunc);
 
     led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-        led_str_app_uchar(&led.line_write.lstr, charset[rand() % len]);
+        led_line_app_uchar(&led.line_write, charset[rand() % len]);
 
     led_zn_post_process();
 }
@@ -693,20 +724,20 @@ void led_fn_impl_fname_lower(led_fn_t* pfunc) {
 
     if (led.line_prep.zone_start < led.line_prep.zone_stop) {
         size_t iname = led_fn_helper_fname_pos();
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, iname);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, iname);
 
         led_str_foreach_uchar_zn(&led.line_prep.lstr, iname, led.line_prep.zone_stop) {
             led_uchar_t luc = led_str_uchar_last(&led.line_write.lstr);
             if (led_uchar_isalnum(foreach.uc))
-                led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
+                led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
             else if (foreach.uc == '.') {
                 if (!led_uchar_isalnum(luc))
                     led_str_trunk_uchar_last(&led.line_write.lstr);
-                led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+                led_line_app_uchar(&led.line_write, foreach.uc);
             }
             else {
                 if (led_uchar_isalnum(luc))
-                    led_str_app_uchar(&led.line_write.lstr, '_');
+                    led_line_app_uchar(&led.line_write, '_');
             }
         }
     }
@@ -718,20 +749,20 @@ void led_fn_impl_fname_upper(led_fn_t* pfunc) {
 
     if (led.line_prep.zone_start < led.line_prep.zone_stop) {
         size_t iname = led_fn_helper_fname_pos();
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, iname);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, iname);
 
         led_str_foreach_uchar_zn(&led.line_prep.lstr, iname, led.line_prep.zone_stop) {
             led_uchar_t luc = led_str_uchar_last(&led.line_write.lstr);
             if (led_uchar_isalnum(foreach.uc))
-                led_str_app_uchar(&led.line_write.lstr, led_uchar_toupper(foreach.uc));
+                led_line_app_uchar(&led.line_write, led_uchar_toupper(foreach.uc));
             else if (foreach.uc == '.') {
                 if (!led_uchar_isalnum(luc))
                     led_str_trunk_uchar_last(&led.line_write.lstr);
-                led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+                led_line_app_uchar(&led.line_write, foreach.uc);
             }
             else {
                 if (led_uchar_isalnum(luc))
-                    led_str_app_uchar(&led.line_write.lstr, '_');
+                    led_line_app_uchar(&led.line_write, '_');
             }
         }
     }
@@ -743,21 +774,21 @@ void led_fn_impl_fname_camel(led_fn_t* pfunc) {
 
     if (led.line_prep.zone_start < led.line_prep.zone_stop) {
         size_t iname = led_fn_helper_fname_pos();
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, iname);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, iname);
 
         bool wasword = true;
         bool isfirst = true;
         led_str_foreach_uchar_zn(&led.line_prep.lstr, iname, led.line_prep.zone_stop) {
             led_uchar_t luc = led_str_uchar_last(&led.line_write.lstr);
             if (led_uchar_isalnum(luc) && foreach.uc == '.') {
-                led_str_app_uchar(&led.line_write.lstr, foreach.uc);
+                led_line_app_uchar(&led.line_write, foreach.uc);
                 isfirst = true;
             }
             else {
                 bool isword = led_uchar_isalnum(foreach.uc);
                 if (isword) {
-                    if (wasword || isfirst) led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
-                    else led_str_app_uchar(&led.line_write.lstr, led_uchar_toupper(foreach.uc));
+                    if (wasword || isfirst) led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
+                    else led_line_app_uchar(&led.line_write, led_uchar_toupper(foreach.uc));
                     isfirst = false;
                 }
                 wasword = isword;
@@ -772,20 +803,20 @@ void led_fn_impl_fname_snake(led_fn_t* pfunc) {
 
     if (led.line_prep.zone_start < led.line_prep.zone_stop) {
         size_t iname = led_fn_helper_fname_pos();
-        led_str_app_zn(&led.line_write.lstr, &led.line_prep.lstr, led.line_prep.zone_start, iname);
+        led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_start, iname);
 
         led_str_foreach_uchar_zn(&led.line_prep.lstr, iname, led.line_prep.zone_stop) {
             led_uchar_t luc = led_str_uchar_last(&led.line_write.lstr);
             if (led_uchar_isalnum(foreach.uc))
-                led_str_app_uchar(&led.line_write.lstr, led_uchar_tolower(foreach.uc));
+                led_line_app_uchar(&led.line_write, led_uchar_tolower(foreach.uc));
             else if (foreach.uc == '.') {
                 led_str_trunk_uchar(&led.line_write.lstr, '.');
                 led_str_trunk_uchar(&led.line_write.lstr, '_');
-                led_str_app_uchar(&led.line_write.lstr, '.');
+                led_line_app_uchar(&led.line_write, '.');
             }
             else if (luc != '\0' && luc != '.') {
                 led_str_trunk_uchar(&led.line_write.lstr, '_');
-                led_str_app_uchar(&led.line_write.lstr, '_');
+                led_line_app_uchar(&led.line_write, '_');
             }
         }
     }
@@ -799,11 +830,11 @@ void led_fn_impl_generate(led_fn_t* pfunc) {
 
     if ( pfunc->arg[1].uval > 0  ) {
         led_foreach_int(pfunc->arg[1].uval)
-            led_str_app_uchar(&led.line_write.lstr, cdup);
+            led_line_app_uchar(&led.line_write, cdup);
     }
     else {
         led_str_foreach_uchar_zn(&led.line_prep.lstr, led.line_prep.zone_start, led.line_prep.zone_stop)
-            led_str_app_uchar(&led.line_write.lstr, cdup);
+            led_line_app_uchar(&led.line_write, cdup);
     }
 
     led_zn_post_process();

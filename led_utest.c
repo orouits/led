@@ -179,6 +179,87 @@ void test_led_str_find() {
     led_assert(led_str_find_str(&test,"shot") == led_str_len(&test), LED_ERR_INTERNAL, "test_led_str_find_str: test sub not found");
 }
 
+void test_led_line_big_line() {
+    led_line_t line = {0};
+    led_line_t copy = {0};
+    char chunk[1001];
+    memset(chunk, 'x', sizeof chunk - 1);
+    chunk[sizeof chunk - 1] = '\0';
+
+    led_line_init(&line);
+    size_t initial_cap = line.cap;
+    led_assert(initial_cap >= LED_BUF_MIN, LED_ERR_INTERNAL, "test_led_line_big_line: init cap");
+
+    led_foreach_int(600)
+        led_line_app_str(&line, chunk);
+    led_line_app_uchar(&line, 'â');
+    led_line_app_str(&line, ":END");
+
+    size_t expected_len = 600000 + 2 + 4;
+    led_assert(line.lstr.len == expected_len, LED_ERR_INTERNAL, "test_led_line_big_line: len");
+    led_assert(line.cap >= line.lstr.len + 1, LED_ERR_INTERNAL, "test_led_line_big_line: cap");
+    led_assert(line.cap > initial_cap, LED_ERR_INTERNAL, "test_led_line_big_line: growth");
+    led_assert(strncmp(line.buf, "xxx", 3) == 0, LED_ERR_INTERNAL, "test_led_line_big_line: start");
+    led_assert(strcmp(line.buf + line.lstr.len - 4, ":END") == 0, LED_ERR_INTERNAL, "test_led_line_big_line: end");
+
+    size_t cap = line.cap;
+    led_line_resize(&line, cap - 1);
+    led_assert(line.cap == cap, LED_ERR_INTERNAL, "test_led_line_big_line: resize decrease");
+
+    led_line_reset(&line);
+    led_assert(!led_line_isinit(&line), LED_ERR_INTERNAL, "test_led_line_big_line: reset init");
+    led_assert(line.buf != NULL && line.cap == cap, LED_ERR_INTERNAL, "test_led_line_big_line: reset keep");
+
+    led_line_init(&line);
+    led_assert(line.cap == cap && line.lstr.len == 0 && line.buf[0] == '\0', LED_ERR_INTERNAL, "test_led_line_big_line: reinit");
+
+    led_line_app_str(&line, "copy source");
+    line.selected = true;
+    led_line_cpy(&copy, &line);
+    led_assert(copy.lstr.len == 11, LED_ERR_INTERNAL, "test_led_line_big_line: copy len");
+    led_assert(strcmp(copy.lstr.str, "copy source") == 0, LED_ERR_INTERNAL, "test_led_line_big_line: copy str");
+    led_line_app_uchar(&line, '!');
+    led_assert(strcmp(copy.lstr.str, "copy source") == 0, LED_ERR_INTERNAL, "test_led_line_big_line: copy isolated");
+
+    led_line_free(&line);
+    led_line_free(&copy);
+    led_assert(line.buf == NULL && line.cap == 0 && !led_line_isinit(&line), LED_ERR_INTERNAL, "test_led_line_big_line: free");
+}
+
+void test_led_line_read_big() {
+    FILE* file = tmpfile();
+    led_assert(file != NULL, LED_ERR_INTERNAL, "test_led_line_read_big: tmpfile");
+    char chunk[1001];
+    memset(chunk, 'a', sizeof chunk);
+    fwrite("HEAD:", sizeof(char), 5, file);
+    led_foreach_int(20)
+        fwrite(chunk, sizeof(char), sizeof chunk, file);
+    fwrite(":TAIL\nsecond\n", sizeof(char), 13, file);
+    rewind(file);
+
+    led_line_t line = {0};
+    bool rc = led_line_read(&line, file);
+    led_assert(rc, LED_ERR_INTERNAL, "test_led_line_read_big: read big");
+    led_assert(line.lstr.len == 5 + 20 * 1001 + 5, LED_ERR_INTERNAL, "test_led_line_read_big: big len");
+    led_assert(line.zone_start == 0 && line.zone_stop == line.lstr.len, LED_ERR_INTERNAL, "test_led_line_read_big: big zone");
+    led_assert(strncmp(line.buf, "HEAD:", 5) == 0, LED_ERR_INTERNAL, "test_led_line_read_big: big head");
+    for (size_t i = 5; i < 5 + 20 * 1001; i++)
+        led_assert(line.buf[i] == 'a', LED_ERR_INTERNAL, "test_led_line_read_big: big body");
+    led_assert(strcmp(line.buf + line.lstr.len - 5, ":TAIL") == 0, LED_ERR_INTERNAL, "test_led_line_read_big: big tail");
+
+    rc = led_line_read(&line, file);
+    led_assert(rc, LED_ERR_INTERNAL, "test_led_line_read_big: read second");
+    led_assert(strcmp(line.lstr.str, "second") == 0, LED_ERR_INTERNAL, "test_led_line_read_big: second value");
+
+    size_t cap = line.cap;
+    rc = led_line_read(&line, file);
+    led_assert(!rc, LED_ERR_INTERNAL, "test_led_line_read_big: eof");
+    led_assert(!led_line_isinit(&line) && line.cap == cap, LED_ERR_INTERNAL, "test_led_line_read_big: eof keep cap");
+
+    fclose(file);
+    led_line_free(&line);
+}
+
 //-----------------------------------------------
 // LEDTEST main
 //-----------------------------------------------
@@ -199,5 +280,7 @@ int main(int , char* []) {
     test(test_led_str_startswith_str);
     test(test_led_str_find_uchar);
     test(test_led_str_find);
+    test(test_led_line_big_line);
+    test(test_led_line_read_big);
     return 0;
 }

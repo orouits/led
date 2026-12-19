@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <libgen.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef WIN32
 #define realpath(N,R) _fullpath((R),(N),PATH_MAX)
@@ -567,12 +568,13 @@ inline bool led_str_isblank(led_str_t* lstr) {
 // LED constants
 //-----------------------------------------------
 
-#define LED_BUF_MAX 0x80000 //512KB
+#define LED_BUF_MIN 0x1000 //4KB initial/minimum line buffer capacity
 #define LED_FARG_MAX 3
 #define LED_SEL_MAX 2
 #define LED_FUNC_MAX 16
 #define LED_FNAME_MAX 0x1000
 #define LED_REG_MAX 10
+#define LED_LINE_TMP_MAX 2
 
 #define SEL_TYPE_NONE 0
 #define SEL_TYPE_REGEX 1
@@ -602,34 +604,43 @@ inline bool led_str_isblank(led_str_t* lstr) {
 
 typedef struct {
     led_str_t lstr;
-    char buf[LED_BUF_MAX+1];
+    char* buf;
+    size_t cap;
     size_t zone_start;
     size_t zone_stop;
     bool selected;
 } led_line_t;
 
+led_line_t* led_line_resize(led_line_t* pline, size_t size);
+led_line_t* led_line_ensure(led_line_t* pline, size_t needed);
+bool led_line_read(led_line_t* pline, FILE* file);
+void led_line_free_all();
+
 inline led_line_t* led_line_reset(led_line_t* pline) {
+    pline->lstr.str = NULL;
+    pline->lstr.len = 0;
+    pline->lstr.size = 0;
+    pline->zone_start = 0;
+    pline->zone_stop = 0;
+    pline->selected = false;
+    return pline;
+}
+
+inline led_line_t* led_line_free(led_line_t* pline) {
+    free(pline->buf);
     memset(pline, 0, sizeof *pline);
     return pline;
 }
 
 inline led_line_t* led_line_init(led_line_t* pline) {
-    led_line_reset(pline);
-    led_str_init_buf(&pline->lstr, pline->buf);
-    return pline;
-}
-
-inline led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
+    led_line_ensure(pline, LED_BUF_MIN);
     pline->buf[0] = '\0';
-    if (led_str_isinit(&pline_src->lstr)) {
-        led_str_init_buf(&pline->lstr, pline->buf);
-        led_str_cpy(&pline->lstr, &pline_src->lstr);
-    }
-    else
-        led_str_reset(&pline->lstr);
-    pline->selected = pline_src->selected;
+    pline->lstr.str = pline->buf;
+    pline->lstr.len = 0;
+    pline->lstr.size = pline->cap;
     pline->zone_start = 0;
-    pline->zone_stop = led_str_len(&pline_src->lstr);
+    pline->zone_stop = 0;
+    pline->selected = false;
     return pline;
 }
 
@@ -646,19 +657,93 @@ inline bool led_line_isselected(led_line_t* pline) {
     return pline->selected;
 }
 
-inline led_line_t* led_line_append_zn(led_line_t* pline, led_line_t* pline_src) {
-    led_str_app_zn(&pline->lstr, &pline_src->lstr, pline_src->zone_start, pline_src->zone_stop);
+inline led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_t start, size_t stop) {
+    if (!led_line_isinit(pline))
+        led_line_init(pline);
+    if (lstr_src == NULL || lstr_src->str == NULL)
+        return pline;
+    if (stop > lstr_src->len)
+        stop = lstr_src->len;
+    if (start >= stop)
+        return pline;
+    size_t count = stop - start;
+    led_assert(count <= SIZE_MAX - pline->lstr.len - 1, LED_ERR_INTERNAL, "Line size overflow");
+
+    uintptr_t src_start = (uintptr_t)(lstr_src->str + start);
+    uintptr_t buf_start = (uintptr_t)pline->buf;
+    uintptr_t buf_end = buf_start + pline->cap;
+    bool alias = (buf_start != 0 && src_start >= buf_start && src_start < buf_end);
+    size_t offset = alias ? (size_t)(src_start - buf_start) : 0;
+
+    led_line_ensure(pline, pline->lstr.len + count + 1);
+    char* dst = pline->buf + pline->lstr.len;
+    if (alias)
+        memmove(dst, pline->buf + offset, count);
+    else
+        memcpy(dst, lstr_src->str + start, count);
+    pline->lstr.str = pline->buf;
+    pline->lstr.len += count;
+    pline->lstr.size = pline->cap;
+    pline->buf[pline->lstr.len] = '\0';
     return pline;
+}
+
+inline led_line_t* led_line_app(led_line_t* pline, led_line_t* pline_src) {
+    return led_line_app_zn(pline, &pline_src->lstr, 0, pline_src->lstr.len);
+}
+
+inline led_line_t* led_line_app_str(led_line_t* pline, const char* str) {
+    if (str == NULL)
+        return pline;
+    led_str_t src;
+    src.str = (char*)str;
+    src.len = strlen(str);
+    src.size = src.len + 1;
+    return led_line_app_zn(pline, &src, 0, src.len);
+}
+
+inline led_line_t* led_line_app_uchar(led_line_t* pline, led_uchar_t uc) {
+    char ucbuf[4] = {0};
+    size_t uc_size = led_uchar_to_str(ucbuf, uc);
+    led_str_t src;
+    src.str = ucbuf;
+    src.len = uc_size;
+    src.size = sizeof ucbuf;
+    return led_line_app_zn(pline, &src, 0, uc_size);
+}
+
+inline led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
+    if (pline == pline_src)
+        return pline;
+    if (!led_str_isinit(&pline_src->lstr)) {
+        led_line_reset(pline);
+        pline->selected = pline_src->selected;
+        return pline;
+    }
+    size_t len = pline_src->lstr.len;
+    led_assert(len <= SIZE_MAX - 1, LED_ERR_INTERNAL, "Line size overflow");
+    led_line_ensure(pline, len + 1);
+    memcpy(pline->buf, pline_src->lstr.str, len);
+    pline->buf[len] = '\0';
+    pline->lstr.str = pline->buf;
+    pline->lstr.len = len;
+    pline->lstr.size = pline->cap;
+    pline->selected = pline_src->selected;
+    pline->zone_start = 0;
+    pline->zone_stop = len;
+    return pline;
+}
+
+inline led_line_t* led_line_append_zn(led_line_t* pline, led_line_t* pline_src) {
+    return led_line_app_zn(pline, &pline_src->lstr, pline_src->zone_start, pline_src->zone_stop);
 }
 
 inline led_line_t* led_line_append_before_zn(led_line_t* pline, led_line_t* pline_src) {
-    led_str_app_zn(&pline->lstr, &pline_src->lstr, 0, pline_src->zone_start);
-    return pline;
+    return led_line_app_zn(pline, &pline_src->lstr, 0, pline_src->zone_start);
 }
 
 inline led_line_t* led_line_append_after_zn(led_line_t* pline, led_line_t* pline_src) {
-    led_str_app_zn(&pline->lstr, &pline_src->lstr, pline_src->zone_stop, pline_src->lstr.len);
-    return pline;
+    return led_line_app_zn(pline, &pline_src->lstr, pline_src->zone_stop, pline_src->lstr.len);
 }
 
 //-----------------------------------------------
@@ -668,7 +753,6 @@ inline led_line_t* led_line_append_after_zn(led_line_t* pline, led_line_t* pline
 typedef struct {
     size_t id;
     pcre2_code* regex;
-    char tmp_buf[LED_BUF_MAX+1];
 
     struct {
         led_str_t lstr;
@@ -776,6 +860,7 @@ typedef struct {
     led_line_t line_write;
 
     led_line_t line_reg[LED_REG_MAX];
+    led_line_t line_tmp[LED_LINE_TMP_MAX];
 
     PCRE2_UCHAR8 buf_message[LED_MSG_MAX+1];
 

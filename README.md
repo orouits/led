@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Line EDitor (led) is a simple command line utility wrote in C to edit text files using the well known PCRE2 library (Philip Hazel) for modern REGEX syntax and more.
+Line EDitor (led) is a simple command line utility written in C to edit text files using the well known PCRE2 library (Philip Hazel) for modern REGEX syntax and more.
 It aims to cover in one tool common text search/replace/process transformations that often need multiple tools combined like sed, grep, tr, awk, perl, xargs ...
 
 ### Features
@@ -13,16 +13,17 @@ It aims to cover in one tool common text search/replace/process transformations 
 - line based processing with linear workflow of up to 16 function steps
 - up to 50 specific text transform functions
 - up to 10 registers for memory store/recall in line processing workflow
-- simple function format, always applyable on a regex with zone capture.
-- transformed lines can be executed (option)
+- simple function format, always applicable on a regex with zone capture.
+- transformed lines can be executed as commands
 - UTF-8 full support in content and regex patterns
-- group lines as multi-lines (option)
+- packed mode to group lines and search with multi-lines regexp
 - massive file sets handling
-- multiple exit code mode
+- dynamic memory management optimized for massive file process and sizes: line buffers grow as needed.
+- multiple exit code mode (not implemented yet)
 
 ### Command line syntax
 
-The **led** command line arguments is composed of sections in the folling order:
+The **led** command line arguments are composed of sections in the following order:
 
 ```
 # direct invocation
@@ -41,7 +42,7 @@ ls [DIR] | led [SELECTOR] [PROCESSOR] [-opts...] -f
 
 ### Invocation modes
 
-There is 4 ways to invoque **led**:
+There are 4 ways to invoke **led**:
 
 * direct mode with files
 * pipe mode with content
@@ -52,7 +53,7 @@ There is 4 ways to invoque **led**:
 
 `led ... -f <file> <file> ...`
 
-the `-f` option must be the last option, every subsequent argument is considered as an intput file name.
+the `-f` option must be the last option, every subsequent argument is considered as an input file name.
 
 #### Pipe mode with content
 
@@ -72,7 +73,7 @@ This allows massive changes on multiple files.
 
 `find <dir> | led ... -F -f | led ... -F -f | ...`
 
-See options -F, -W, -A, -E, -D and examples to ouput filenames instead of content.
+See options -F, -W, -A, -E and -D and examples to output filenames instead of content.
 
 This allows multiple led invocations on multiple files and file trees.
 
@@ -84,6 +85,13 @@ The global Led text processing pipeline is simple:
 
 The selector is defined once, the processor is composed of 0 (not defined) to 16 functions.
 - Using led without any processor (only selector), is similar to **grep** usage (filter only).
+
+### Dynamic line buffers
+
+Line buffers are allocated dynamically and start with `LED_BUF_MIN` (4 KiB).
+They grow geometrically (about 1.5x) as needed, so there is no fixed maximum
+line length; packed multi-line buffers grow the same way. Buffers are kept while
+processing an input file and freed between files.
 
 ### The selector
 
@@ -101,15 +109,15 @@ but PCRE2 regex engine is used.
 
 #### Selector syntax:
 
-`led [regex_start|line_number [+shift]] [regex_stop|line_count [+shift]]`
+`led [regex_start|line_number [+shift]] [regex_stop|line_count]`
 
 Start selection condition
-- the input line matches regex_start or the line number match line_number
-- an optional shift of positive cout of line after matching line (to be used with regex_start)
+- the input line matches regex_start or the line number matches line_number
+- an optional shift of positive count of lines after the matching line (to be used with regex_start)
 
 Stop selection condition
 - the input line matches regex_stop or the line count from current selection starting point
-- an optional shift of positive cout of line after matching line (to be used with regex_stop)
+- a shift on the stop condition is not implemented yet
 - the matching line is not included into the last selected block of lines.
 
 If start and stop conditions are defined it is possible to select several block of lines in the current text. Each time the start condition is met a new block of lines is selected until the stop condition is met. If the stop selection condition is not defined, only the lines matching the start condition are selected.
@@ -135,11 +143,12 @@ cat file.txt | led abc 5
 # output the block of lines from line 4 to a line containing `def` (not included)
 cat file.txt | led 4 def
 
-# output the block of lines from 1 line after lines containing `abc` to 1 line after line containing `def` (not included)
-cat file.txt | led abc +1 def +1
-
 # for each line containing `abc`; output the line that is 2 lines after
 cat file.txt | led abc +2
+
+# output the block from 1 line after lines containing `abc` to a line containing `def` (not included)
+# (stop condition shift is not implemented yet)
+cat file.txt | led abc +1 def
 
 # the block of contiguous selected lines will be processed 1 per 1 (default)
 cat file.txt | led abc 10 <processor>
@@ -151,7 +160,7 @@ cat file.txt | led abc 10 <processor> -p
 
 ### The processor
 
-The processor is composed of 1 to a maximum of 16 functions applied sequentlially on each line. Each function is a shell argument. If space or some specific shell char is used in a function definition, it must be quoted or escaped.
+The processor is composed of 1 to a maximum of 16 functions applied sequentially on each line. Each function is a shell argument. If space or some specific shell char is used in a function definition, it must be quoted or escaped.
 
 - `function/args... 'function/a r g s...' function/args...`
 
@@ -161,30 +170,30 @@ Each function process the current line and transform it inplace.
 
 #### Function syntax:
 
-A function allways starts by the function name and the argument separator: `function/`. The argument separator can be replaced by `:` instead of `/` to facilitate the usage of `/` as char data.
+A function always starts by the function name and the argument separator: `function/`. The argument separator can be replaced by `:` instead of `/` to facilitate the usage of `/` as char data.
 
 The global format is `function/[regex][/arg1][/arg2]...`
 
 Each function has a short name and a long name
 - example:  `s|substitute`
 
-The first argment (arg0) is allways a `regex`. It is used to identify a matching zone of the current line where the function is applied.
+The first argument (arg0) is always a `regex`. It is used to identify a matching zone of the current line where the function is applied.
 
 - if the regex is NOT defined (empty)
     - `function/`
     - `function//arg1`
-    - the default regex is used (`.*`)
+    - the default regex is used (`^.*$` in line mode, `.*` with DOTALL in packed mode)
     - the function is applied on the whole line
 
 - if the regex is defined
     - `function/Abc.+/`
     - `function/Abc.+/arg1`
-    - the function is applied on the mathing zone only.
+    - the function is applied on the matching zone only.
 
 - if the regex is defined with capture block (...)
     - `function/Abc(\w+)/`
     - `function/Abc(\w+)/arg1`
-    - the function is applied on the first capture group only (allows improved zone definition)
+    - the function is applied on the last matched capture group only (allows improved zone definition)
 
 *Depending on the function, in some few cases, the regex can define multiple capture groups or can be not used*.
 
@@ -195,7 +204,7 @@ The first argment (arg0) is allways a `regex`. It is used to identify a matching
 The `s|substitute` function allows to substitute string from a regex.
 
 PCRE2 library substitution feature is used (see https://www.pcre.org/current/doc/html/pcre2_substitute.html).
-`PCRE2_SUBSTITUTE_EXTENDED` option is used in order to have more substitution flexibility (see https://www.pcre.org/current/doc/html/pcre2api.html#SEC36).
+`PCRE2_SUBSTITUTE_EXTENDED` option is enabled by the `e` option (not enabled by default) (see https://www.pcre.org/current/doc/html/pcre2api.html#SEC36).
 
 `s|substitute/[regex]/replace[/opts]`
 
@@ -233,7 +242,7 @@ Append replaced line(s)
 ### Join function
 
  Join lines.
- This function needs selector `pack` mode to transmit all lines in the same buffer.
+ This function needs packed mode option `-p` to transmit all lines in the same buffer.
 
 `j|join/`
 
@@ -256,15 +265,15 @@ Translate characters string of a matching regex.
 
 Convert to various case
 
-`csl|case_lower/[regex]`
+`cl|case_lower/[regex]`
 
-`csu|case_upper/[regex]`
+`cu|case_upper/[regex]`
 
-`csf|case_first/[regex]`
+`cf|case_first/[regex]`
 
-`csc|case_camel/[regex]`
+`cc|case_camel/[regex]`
 
-`css|case_snake/[regex]`
+`cs|case_snake/[regex]`
 
 ### Quote functions
 
@@ -314,21 +323,22 @@ revert the char order of the line
 
  Extract fields of a line.
 
-`fl|field/[regex]/<N>/<sep_chars>`
+`fld|field/[regex]/<N>/<sep_chars>[/count]`
 
-`flc|field_csv/[regex]/<N>`
+`flc|field_csv/[regex]/<N>[/count]`
 
-`fls|field_space/[regex]/<N>`
+`fls|field_space/[regex]/<N>[/count]`
 
-`flm|field_mixed/[regex]/<N>`
+`flm|field_mixed/[regex]/<N>[/count]`
 
-- N: extract the Nth field, by default the first one.
+- N: field offset (zero-based; 0 is the first field); if omitted, 0 is used.
 - sep: separator chars
+- count: not yet implemented; intended to extract `count` fields starting at field N, separated by a space (count = 1 by default)
 
 ### Base64 encoding functions
 
  encode/decode lines.
- This function can work with selector `block` mode to encrypt a block of lines or a whole file.
+ This function can work with `-p` packed mode to encode a block of lines or a whole file.
 
 `b64e|base64_encode/[regex]`
 
@@ -393,7 +403,7 @@ Generate randomized characters
 `gen|generate/[regex]/<char>[/N]`
 
 - char: the character to repeat
-- N: char count, default is 1
+- N: repeated char count; if omitted or 0, generate one char for each character of the matching zone
 
 ### Range function
 
@@ -405,24 +415,24 @@ Extract all characters in the line except for the range given
 
 `rnu|range_unsel/[regex]/N[/C]`
 
-- N: first column (if N is negative, it is relative to the end of line)
-- C: character count, 1 by default
+- N: start offset (zero-based; if N is negative, it is relative to the end of line)
+- C: character count; if omitted, select until the end of line
 
 ### Register functions
 
 Registering line or part of line into one or more temporary registers (0 to 9)
-A register can be used into a substitue replace string with using `$R[N]` notation.
+A register can be used in a substitute replace string with `$R` or `$R<N>` notation (N = 0..9).
 
 `r|register/[regex][/N]`
 
 - without N: each capture of the regex is copied into subsequent register IDs
-- N: the regex capture is copied in the given register ID
+- N: the last matched capture group (or whole match if there is no capture) is copied in the given register ID
 
 `r/` => all the line into R0
 
-`r/=(\w+)/` => first catched group of line into R0
+`r/=(\w+)/` => first captured group of line into R0
 
-`r/=(\w+)/2` => first catched group of line into R2
+`r/=(\w+)/2` => first captured group of line into R2
 
 `r//1` => all the line into R1
 
@@ -439,21 +449,26 @@ Copy a register value (or part of the value) to line
 
 `rr//1` => R1 copied to the current line
 
-`rr/=(\w+)/1` => first catched group of R1 copied to the current line
+`rr/=(\w+)/1` => first captured group of R1 copied to the current line
 
 ## OPTIONS
 
 ### Selector options
 
 - `-n` invert selection
-- `-p` pack contiguous selected line in one multi-line before function processing
+- `-p` pack contiguous selected lines in one multi-line before function processing (regexes are compiled with `PCRE2_DOTALL`, so `.` matches newlines)
 - `-s` output only selected
+
+### Processor options
+
+- `-m` output only the processed matching zone when a function regex is used
 
 ### File options
 
 - `-f` read file names (paths) from STDIN instead of content, or from command line if followed by arguments as file names (file section)
+- `-U` (not implemented yet): when combined with `-F`, also output unchanged file names
 
-following file options write filenames to STDOUT instead of file content. It allows advanced pipe mode on chained led invocations on multiple given files from STDIN. `-f` option is mandatory to use them.
+The following file options write filenames to STDOUT instead of file content. This allows advanced pipe mode on chained led invocations on multiple given files from STDIN. `-F` and `-D` require input file names (`-f` with file names or a piped file list); `-W` and `-A` also work with piped content.
 
 - `-F` change each input file inplace.
 - `-W<path>` write content to a fixed file
@@ -469,17 +484,24 @@ following file options write filenames to STDOUT instead of file content. It all
 
 - `-v` verbose to STDERR
 - `-r` report to STDERR
-- `-q` quiet, do not ouptut anything (exit code only)
-- `-e` exit code on value
+- `-q` quiet, do not output anything (exit code only) (not implemented yet)
+- `-e` filter blank lines
+- `-x` exit code on value (not implemented yet)
+- `-h` display help
 
 ## EXIT CODES
+
+Exit code mode (`-x`) is not implemented yet: **led** currently returns `0` on
+success and a non-zero internal error code on assertion failures.
+
+Intended modes (not implemented yet):
 
 Standard:
 - `0` = match/change
 - `1` = no match
 - `2` = internal error
 
-On value (see `-e` option):
+On value (see `-x` option):
 - `0` = output not empty
 - `1` = no match/change
 - `2` = internal error
@@ -512,7 +534,7 @@ On value (see `-e` option):
 
 ## STATUS
 
-- Documented features (README) are all implemented.
+- Some documented options are not all implemented yet.
 - Tests coverage is not fully completed (in progress).
 
 Global current status is unstable.

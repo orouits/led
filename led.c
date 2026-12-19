@@ -359,7 +359,7 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
     <regex> <count>      => select group of lines starting matching <regex> (included) until <count> lines are selected\n\
     <n>     <regex_stop> => select group of lines starting line <n> (included) until matching <regex_stop> (excluded)\n\
     <n>     <count>      => select group of lines starting line <n> (included) until <count> lines are selected\n\
-    +n      +n           => shift start/stop selector boundaries\n\
+    +n                   => shift start selector boundary (stop shift not implemented yet)\n\
 \n\
 ## Processor:\n\
     <function>/ (processor with no argument)\n\
@@ -369,8 +369,10 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
 ## Global options\n\
     -v  verbose to STDERR\n\
     -r  report to STDERR\n\
-    -q  quiet, do not ouptut anything (exit code only)\n\
-    -e  exit code on value\n\
+    -q  quiet, do not output anything (exit code only) (not implemented yet)\n\
+    -e  filter blank lines\n\
+    -x  exit code on value (not implemented yet)\n\
+    -h  display help\n\
 \n\
 ## Selector Options:\n\
     -n  invert selection\n\
@@ -386,12 +388,13 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
     -A<path>    append content to a fixed file\n\
     -E<ext>     write content to <current filename>.<ext>\n\
     -D<dir>     write files in <dir>.\n\
+    -U          with -F, also output unchanged file names (not implemented yet)\n\
     -X          execute lines.\n\
 \n\
     All these options output the output filenames on STDOUT\n\
 \n\
 ## Processor options\n\
-    -m          output only processed maching zone when regex is used\n\
+    -m          output only processed matching zone when regex is used\n\
 \n\
 ## Processor functions:\n\n\
 "

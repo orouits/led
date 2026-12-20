@@ -25,6 +25,8 @@
 #include <shellapi.h>
 #endif
 
+// parse one command-line option argument and update led options
+// supports clustered short options; options with a value consume the rest of the argument
 bool led_init_opt(led_str_t* arg) {
     bool rc = led_str_match(arg, LED_REGEX_ARG_OPTION);
     if (rc) {
@@ -123,6 +125,8 @@ bool led_init_opt(led_str_t* arg) {
     return rc;
 }
 
+// parse and configure one processor function argument
+// splits name, zone regex, and arguments, then compiles regex with substitute flags
 bool led_init_func(led_str_t* arg) {
     bool is_func = false;
     char fsep ='\0';
@@ -230,6 +234,8 @@ bool led_init_func(led_str_t* arg) {
     return is_func;
 }
 
+// parse one selector argument into start/stop state
+// accepts line numbers, regexes, >count stops, and +n shifts in order
 bool led_init_sel(led_str_t* arg) {
     led_debug("led_init_sel: %s", led_str_str(arg));
     bool rc = true;
@@ -281,6 +287,7 @@ bool led_init_sel(led_str_t* arg) {
     return rc;
 }
 
+// validate and convert function arguments according to table formats
 void led_init_config() {
     led_foreach_pval_len(led.func_list, led.func_count) {
         led_fn_t* pfunc = foreach.pval;
@@ -336,6 +343,8 @@ void led_init_config() {
     }
 }
 
+// initialize global state and parse all command-line arguments
+// processes options, selectors, functions, and file names in their argument sections
 void led_init(size_t argc, char* argv[]) {
     static const char* LED_SEC_TABLE[] = {
         "selector",
@@ -409,6 +418,7 @@ void led_init(size_t argc, char* argv[]) {
 
 }
 
+// print the usage help and function reference to stderr
 void led_help() {
     const char* DASHS = "----------------------------------------------------------------------------------------------------";
     fprintf(stderr,
@@ -492,6 +502,7 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
 // LED process functions
 //-----------------------------------------------
 
+// open the next input file from arguments or piped file names
 void led_file_open_in() {
     led_debug("led_file_open_in: ");
     if (led.file_count) {
@@ -524,12 +535,14 @@ void led_file_open_in() {
     }
 }
 
+// close the current input file and clear its name
 void led_file_close_in() {
     fclose(led.file_in.file);
     led.file_in.file = NULL;
     led_str_empty(&led.file_in.name);
 }
 
+// bind standard input as the current input when it is piped
 void led_file_stdin() {
     if (led.file_in.file) {
         led_assert(led.file_in.file == stdin, LED_ERR_FILE, "File is not STDIN internal error: %s", led_str_str(&led.file_in.name));
@@ -541,6 +554,7 @@ void led_file_stdin() {
     }
 }
 
+// open the output file according to the selected output mode
 void led_file_open_out() {
     const char* mode = "";
     if (led.opt.file_out == LED_OUTPUT_FILE_INPLACE) {
@@ -575,6 +589,7 @@ void led_file_open_out() {
     led.report.file_out_count++;
 }
 
+// close the output file and finalize in-place rename when needed
 void led_file_close_out() {
     led_str_decl(tmp, LED_FNAME_MAX+1);
 
@@ -592,6 +607,7 @@ void led_file_close_out() {
     }
 }
 
+// print the current output file name to stdout
 void led_file_print_out() {
     fwrite(led_str_str(&led.file_out.name), sizeof *led_str_str(&led.file_out.name), led_str_len(&led.file_out.name), stdout);
     fwrite("\n", sizeof *led_str_str(&led.file_out.name), 1, stdout);
@@ -599,11 +615,14 @@ void led_file_print_out() {
     led_str_empty(&led.file_out.name);
 }
 
+// bind standard output as the current output destination
 void led_file_stdout() {
     led.file_out.file = stdout;
     led_str_cpy_str(&led.file_out.name, "STDOUT");
 }
 
+// advance to the next input/output file pair and reset selector state
+// closes finished files, opens new ones, and returns false when no input remains
 bool led_file_next() {
     led_debug("led_file_next: ---------------------------------------------------");
     led_line_free_all();
@@ -643,6 +662,7 @@ bool led_file_next() {
     return led.file_in.file != NULL;
 }
 
+// read the next input line into line_read when needed
 bool led_process_read() {
     led_debug("led_process_read: ");
     if (!led_line_isinit(&led.line_read)) {
@@ -657,6 +677,7 @@ bool led_process_read() {
     return led_line_isinit(&led.line_read);
 }
 
+// append a newline and write line_write to the output file
 void led_process_write() {
     led_debug("led_process_write: ");
     if (led_line_isinit(&led.line_write)) {
@@ -671,6 +692,8 @@ void led_process_write() {
     led_line_reset(&led.line_write);
 }
 
+// execute line_write as a shell command and copy its output
+// resets line_write after execution and ignores blank lines
 void led_process_exec() {
     led_debug("led_process_exec: ");
     if (led_line_isinit(&led.line_write) && !led_str_isblank(&led.line_write.lstr)) {
@@ -689,6 +712,7 @@ void led_process_exec() {
     led_line_reset(&led.line_write);
 }
 
+// close the current selector block and clear its counters
 static void led_sel_close_block() {
     led.sel.inboundary = false;
     led.sel.count = 0;
@@ -696,6 +720,8 @@ static void led_sel_close_block() {
     led.sel.selected = false;
 }
 
+// check whether the current line triggers the stop condition
+// honors pending stop shifts and line, count, or regex stop modes
 static bool led_sel_stop_triggered() {
     if (led.sel.type_stop == SEL_TYPE_REGEX) {
         bool matched = led_str_match(&led.line_read.lstr, led.sel.stop_regex);
@@ -712,6 +738,7 @@ static bool led_sel_stop_triggered() {
     return false;
 }
 
+// check whether the current line triggers the start condition
 static bool led_sel_start_triggered() {
     if (led.sel.type_start == SEL_TYPE_NONE) {
         return true;
@@ -729,6 +756,8 @@ static bool led_sel_start_triggered() {
     return false;
 }
 
+// update selector block state for the current input line
+// applies start/stop shifts, opens and closes blocks, and returns selection state
 static bool led_sel_update() {
     // stop shift: delay the selection stop by N lines
     if (led.sel.stop_shift > 0) {
@@ -766,6 +795,7 @@ static bool led_sel_update() {
     return led.sel.selected;
 }
 
+// return true when a line is blank and blank filtering is enabled
 static bool led_sel_filter_blank(led_line_t* line) {
     bool blank = led_line_isinit(line) && led_str_isblank(&line->lstr);
     if (led.opt.filter_blank && blank) {
@@ -775,6 +805,8 @@ static bool led_sel_filter_blank(led_line_t* line) {
     return false;
 }
 
+// prepare line_prep and line_read for function processing
+// packs contiguous selected lines when enabled and filters blanks
 static bool led_sel_prepare_output() {
     bool ready = false;
 
@@ -815,6 +847,8 @@ static bool led_sel_prepare_output() {
     return ready;
 }
 
+// implement the selector process on the current line_read
+// updates selector state, marks selection, and prepares the line for processing
 bool led_process_selector() {
     led_debug("led_process_selector: led.sel.type_start=%d %s", led.sel.type_start, led_str_str(&led.line_read.lstr));
 
@@ -836,6 +870,7 @@ bool led_process_selector() {
     return ready;
 }
 
+// compare two lines for initialization, length, or content changes
 static bool led_line_content_changed(led_line_t* before, led_line_t* after) {
     bool before_init = led_line_isinit(before);
     bool after_init = led_line_isinit(after);
@@ -846,6 +881,8 @@ static bool led_line_content_changed(led_line_t* before, led_line_t* after) {
     return memcmp(before->lstr.str, after->lstr.str, before->lstr.len) != 0;
 }
 
+// implement the functions process on the current line_prep
+// applies chained functions to selected lines and stores the result in line_write
 void led_process_functions() {
     led_debug("led_process_functions: Process line prep isinit=%d len=%d", led_line_isinit(&led.line_prep), led_str_len(&led.line_prep.lstr));
     if (led_line_isinit(&led.line_prep)) {
@@ -879,6 +916,7 @@ void led_process_functions() {
     led_line_reset(&led.line_prep);
 }
 
+// print processing counters and match statistics to stderr
 void led_report() {
     fprintf(stderr, "\n-- LED report --\n");
     fprintf(stderr, "line_read_count:\t%ld\n", led.report.line_read_count);
@@ -889,10 +927,8 @@ void led_report() {
     fprintf(stderr, "file_match_count:\t%ld\n", led.report.file_match_count);
 }
 
-//-----------------------------------------------
-// LED main
-//-----------------------------------------------
-
+// LED main process function
+// converts Windows arguments to UTF-8 on windows compiler, runs the processing loop, and returns exit status
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // Suppress unused parameter warning for argc argv on Windows

@@ -28,6 +28,8 @@
 
 #define countof(a) (sizeof(a)/sizeof(a[0]))
 
+// prepare the function zone, initial line_write, and optional output-match prefix
+// matches the function regex if present and records match_found
 bool led_zn_pre_process(led_fn_t* pfunc) {
     bool rc;
     led_line_init(&led.line_write);
@@ -49,6 +51,8 @@ bool led_zn_pre_process(led_fn_t* pfunc) {
     return rc;
 }
 
+// append the part of line_prep after the processed zone to line_write
+// does nothing when output-match mode omits surrounding text
 void led_zn_post_process() {
     if (!led.opt.output_match)
         led_line_app_zn(&led.line_write, &led.line_prep.lstr, led.line_prep.zone_stop, led.line_prep.lstr.len);
@@ -58,6 +62,8 @@ void led_zn_post_process() {
 // LED functions
 //-----------------------------------------------
 
+// store line content and regex groups into registers without changing the line
+// uses a fixed register ID when given, otherwise distributes all groups with R0 as the whole match
 void led_fn_impl_register(led_fn_t* pfunc) {
     // register is a passtrough function, line stays unchanged
     led_line_cpy(&led.line_write, &led.line_prep);
@@ -105,6 +111,7 @@ void led_fn_impl_register(led_fn_t* pfunc) {
     }
 }
 
+// write a register zone or its regex-selected subzone into line_write
 void led_fn_impl_register_recall(led_fn_t* pfunc) {
     size_t ir = pfunc->arg_count > 0 ? pfunc->arg[0].uval : 0;
     led_assert(ir < LED_REG_MAX, LED_ERR_ARG, "Register ID %lu exeed maximum register ID %d", ir, LED_REG_MAX-1);
@@ -128,6 +135,8 @@ void led_fn_impl_register_recall(led_fn_t* pfunc) {
     }
 }
 
+// expand $R register references and run PCRE2 substitution into soutput
+// grows the output line on overflow and keeps compile flags baked in the regex
 void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* soutput) {
     led_line_t* sreplace = &led.line_tmp[0];
     led_line_init(sreplace);
@@ -189,10 +198,12 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* so
         led.report.match_found = true;
 }
 
+// substitute a matched regex zone in line_prep into line_write
 void led_fn_impl_substitute(led_fn_t* pfunc) {
     led_fn_helper_substitute(pfunc, &led.line_prep.lstr, &led.line_write);
 }
 
+// delete the matching regex zone or the whole line when fully selected
 void led_fn_impl_delete(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -204,6 +215,7 @@ void led_fn_impl_delete(led_fn_t* pfunc) {
         led_zn_post_process();
 }
 
+// replace line_prep with empty output when it is blank or empty
 void led_fn_impl_delete_blank(led_fn_t* pfunc) {
     (void) pfunc;
     if (led_str_isempty(&led.line_prep.lstr) || led_str_isblank(&led.line_prep.lstr))
@@ -212,6 +224,7 @@ void led_fn_impl_delete_blank(led_fn_t* pfunc) {
         led_line_cpy(&led.line_write, &led.line_prep);
 }
 
+// insert one or more substituted lines before line_prep
 void led_fn_impl_insert(led_fn_t* pfunc) {
     led_line_t* newline = &led.line_tmp[1];
     led_fn_helper_substitute(pfunc, &led.line_prep.lstr, newline);
@@ -225,6 +238,7 @@ void led_fn_impl_insert(led_fn_t* pfunc) {
     led_line_app_zn(&led.line_write, &led.line_prep.lstr, 0, led.line_prep.lstr.len);
 }
 
+// append one or more substituted lines after line_prep
 void led_fn_impl_append(led_fn_t* pfunc) {
     led_line_t* newline = &led.line_tmp[1];
     led_fn_helper_substitute(pfunc, &led.line_prep.lstr, newline);
@@ -238,6 +252,8 @@ void led_fn_impl_append(led_fn_t* pfunc) {
     }
 }
 
+// select a character range by start offset and optional count
+// negative start counts from the end; requires zone args in pfunc
 void led_fn_impl_range_sel(led_fn_t* pfunc) {
     led_line_init(&led.line_write);
 
@@ -270,6 +286,8 @@ void led_fn_impl_range_sel(led_fn_t* pfunc) {
     led_line_append_zn(&led.line_write, &led.line_prep);
 }
 
+// unselect a character range by start offset and optional count
+// negative start counts from the end; keeps text outside the range
 void led_fn_impl_range_unsel(led_fn_t* pfunc) {
     led_line_init(&led.line_write);
 
@@ -303,6 +321,7 @@ void led_fn_impl_range_unsel(led_fn_t* pfunc) {
     led_line_append_after_zn(&led.line_write, &led.line_prep);
 }
 
+// translate characters in the matched zone using two argument strings
 void led_fn_impl_translate(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -323,6 +342,7 @@ void led_fn_impl_translate(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// convert characters in the matched zone to lowercase
 void led_fn_impl_case_lower(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -332,6 +352,7 @@ void led_fn_impl_case_lower(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// convert characters in the matched zone to uppercase
 void led_fn_impl_case_upper(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -341,6 +362,7 @@ void led_fn_impl_case_upper(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// uppercase the first character of the zone and lowercase the rest
 void led_fn_impl_case_first(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -352,6 +374,7 @@ void led_fn_impl_case_first(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// convert the matched zone to camel case, keeping alphanumeric words
 void led_fn_impl_case_camel(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -368,6 +391,7 @@ void led_fn_impl_case_camel(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// convert the matched zone to snake case separated by underscores
 void led_fn_impl_case_snake(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -382,6 +406,7 @@ void led_fn_impl_case_snake(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// surround the zone with quote q unless it is already quoted
 void led_fn_impl_quote_base(led_fn_t* pfunc, led_uchar_t q) {
     led_zn_pre_process(pfunc);
 
@@ -397,10 +422,14 @@ void led_fn_impl_quote_base(led_fn_t* pfunc, led_uchar_t q) {
     led_zn_post_process();
 }
 
+// surround the zone with single quotes
 void led_fn_impl_quote_simple(led_fn_t* pfunc) { led_fn_impl_quote_base(pfunc, '\''); }
+// surround the zone with double quotes
 void led_fn_impl_quote_double(led_fn_t* pfunc) { led_fn_impl_quote_base(pfunc, '"'); }
+// surround the zone with backticks
 void led_fn_impl_quote_back(led_fn_t* pfunc) { led_fn_impl_quote_base(pfunc, '`'); }
 
+// remove matching outer quote characters from the zone when present
 void led_fn_impl_quote_remove(led_fn_t* pfunc) {
     const char QUOTES[] = "'\"`";
     led_zn_pre_process(pfunc);
@@ -423,6 +452,7 @@ void led_fn_impl_quote_remove(led_fn_t* pfunc) {
 
 //TODO use led_str trim functions
 
+// trim leading and trailing whitespace from the zone
 void led_fn_impl_trim(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -443,6 +473,7 @@ void led_fn_impl_trim(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// trim leading whitespace from the zone
 void led_fn_impl_trim_left(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -456,6 +487,7 @@ void led_fn_impl_trim_left(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// trim trailing whitespace from the zone
 void led_fn_impl_trim_right(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -469,6 +501,8 @@ void led_fn_impl_trim_right(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// base64-encode the matched zone into line_write
+// uses temporary line storage and strips the encoder trailing newline
 void led_fn_impl_base64_encode(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -502,6 +536,7 @@ void led_fn_impl_base64_encode(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// base64-decode the matched zone into line_write
 void led_fn_impl_base64_decode(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -528,6 +563,7 @@ void led_fn_impl_base64_decode(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// percent-encode the matched zone as UTF-8 bytes
 void led_fn_impl_url_encode(led_fn_t* pfunc) {
     static const char NOTRESERVED[] = "-._~";
     static const char HEX[] = "0123456789ABCDEF";
@@ -552,6 +588,7 @@ void led_fn_impl_url_encode(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// backslash-escape non-shell-safe characters in the matched zone
 void led_fn_impl_shell_escape(led_fn_t* pfunc) {
     static const char fname_stdchar_table[] = "/._-~:=%";
     led_str_decl_str(table, fname_stdchar_table);
@@ -569,6 +606,7 @@ void led_fn_impl_shell_escape(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// remove one backslash before each escaped character in the zone
 void led_fn_impl_shell_unescape(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -582,6 +620,8 @@ void led_fn_impl_shell_unescape(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// replace the zone with its canonical real path when resolution succeeds
+// falls back to the original zone text when realpath fails
 void led_fn_impl_realpath(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -604,6 +644,7 @@ void led_fn_impl_realpath(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// replace the zone with the dirname of the zone path
 void led_fn_impl_dirname(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -614,6 +655,7 @@ void led_fn_impl_dirname(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// replace the zone with the basename of the zone path
 void led_fn_impl_basename(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -624,6 +666,7 @@ void led_fn_impl_basename(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// reverse the order of characters in the matched zone
 void led_fn_impl_revert(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -633,6 +676,8 @@ void led_fn_impl_revert(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// copy the nth field from the zone using a set of separator characters
+// fields are numbered from zero and separators are treated as character classes
 void led_fn_impl_field_base(led_fn_t* pfunc, const char* field_sep) {
     led_zn_pre_process(pfunc);
 
@@ -655,40 +700,60 @@ void led_fn_impl_field_base(led_fn_t* pfunc, const char* field_sep) {
     led_zn_post_process();
 }
 
+// extract a field separated by explicit argument 1 separators
 void led_fn_impl_field(led_fn_t* pfunc) { led_fn_impl_field_base(pfunc, led_str_str(&pfunc->arg[1].lstr)); }
+// extract a field separated by commas or semicolons
 void led_fn_impl_field_csv(led_fn_t* pfunc) { led_fn_impl_field_base(pfunc, ",;"); }
+// extract a field separated by whitespace
 void led_fn_impl_field_space(led_fn_t* pfunc) { led_fn_impl_field_base(pfunc, " \t\n"); }
+// extract a field separated by commas, semicolons, or whitespace
 void led_fn_impl_field_mixed(led_fn_t* pfunc) { led_fn_impl_field_base(pfunc, ",; \t\n"); }
 
+// find a key entry within a byte range and return its value offsets
+// skips leading blanks and accepts blank or explicit separators per line
 static bool led_fn_helper_kv_find(led_str_t* input, size_t start, size_t stop,
-                                  const char* key, size_t key_len,
-                                  const char* sep, size_t sep_len,
+                                  led_str_t* key, led_str_t* sep,
                                   size_t* val_start, size_t* val_stop) {
     size_t line_start = start;
     while (line_start < stop) {
-        size_t line_stop = line_start;
-        while (line_stop < stop && input->str[line_stop] != '\n') line_stop++;
-        size_t line_len = line_stop - line_start;
-        if (key_len <= line_len && sep_len <= line_len - key_len
-            && memcmp(input->str + line_start, key, key_len) == 0
-            && memcmp(input->str + line_start + key_len, sep, sep_len) == 0) {
-            *val_start = line_start + key_len + sep_len;
-            *val_stop = line_stop;
-            return true;
+        size_t line_stop = led_str_line_stop(input, line_start, stop);
+        size_t key_pos = led_str_find_notblank_zn(input, line_start, line_stop);
+        if (key->len <= line_stop - key_pos
+            && led_str_startswith_at(input, key, key_pos)) {
+            size_t sep_pos = key_pos + key->len;
+            if (!sep) {
+                size_t val_pos = led_str_find_notblank_zn(input, sep_pos, line_stop);
+                if (val_pos > sep_pos) {
+                    *val_start = val_pos;
+                    *val_stop = line_stop;
+                    return true;
+                }
+            }
+            else {
+                sep_pos = led_str_find_notblank_zn(input, sep_pos, line_stop);
+                if (sep->len <= line_stop - sep_pos
+                    && led_str_startswith_at(input, sep, sep_pos)) {
+                    size_t val_pos = led_str_find_notblank_zn(input, sep_pos + sep->len, line_stop);
+                    *val_start = val_pos;
+                    *val_stop = line_stop;
+                    return true;
+                }
+            }
         }
         line_start = line_stop + 1;
     }
     return false;
 }
 
+// extract comma-separated key values from the matched zone
+// outputs each found value on its own line in requested key order
 void led_fn_impl_key_value(led_fn_t* pfunc) {
     led_str_t* keys = &pfunc->arg[0].lstr;
-    const char* sep = "=";
-    size_t sep_len = 1;
-    if (pfunc->arg_count > 1 && led_str_iscontent(&pfunc->arg[1].lstr)) {
-        sep = led_str_str(&pfunc->arg[1].lstr);
-        sep_len = led_str_len(&pfunc->arg[1].lstr);
-    }
+    led_str_t* sep = NULL;
+    if (pfunc->arg_count > 1
+        && led_str_iscontent(&pfunc->arg[1].lstr)
+        && !led_str_isblank(&pfunc->arg[1].lstr))
+        sep = &pfunc->arg[1].lstr;
 
     led_zn_pre_process(pfunc);
     led_str_t* input = &led.line_prep.lstr;
@@ -697,28 +762,30 @@ void led_fn_impl_key_value(led_fn_t* pfunc) {
     size_t output_count = 0;
     size_t key_start = 0;
 
-    for (size_t i = 0; i <= keys->len; i++) {
-        if (i == keys->len || keys->str[i] == ',') {
-            size_t key_len = i - key_start;
-            if (key_len > 0) {
-                size_t val_start, val_stop;
-                if (led_fn_helper_kv_find(input, zone_start, zone_stop,
-                                          keys->str + key_start, key_len,
-                                          sep, sep_len, &val_start, &val_stop)) {
-                    if (output_count > 0)
-                        led_line_app_uchar(&led.line_write, '\n');
-                    led_line_app_zn(&led.line_write, input, val_start, val_stop);
-                    output_count++;
-                    led.report.match_found = true;
-                }
+    while (key_start < keys->len) {
+        size_t key_stop = led_str_find_uchar_zn(keys, ',', key_start, keys->len);
+        if (key_stop > key_start) {
+            led_str_t key;
+            led_str_clone(&key, keys);
+            key.str += key_start;
+            key.len = key_stop - key_start;
+            size_t val_start, val_stop;
+            if (led_fn_helper_kv_find(input, zone_start, zone_stop,
+                                      &key, sep, &val_start, &val_stop)) {
+                if (output_count > 0)
+                    led_line_app_uchar(&led.line_write, '\n');
+                led_line_app_zn(&led.line_write, input, val_start, val_stop);
+                output_count++;
+                led.report.match_found = true;
             }
-            key_start = i + 1;
         }
+        key_start = key_stop + 1;
     }
 
     led_zn_post_process();
 }
 
+// remove newline characters from line_prep into line_write
 void led_fn_impl_join(led_fn_t* pfunc) {
     (void) pfunc;
     led_str_foreach_uchar(&led.line_prep.lstr) {
@@ -726,6 +793,7 @@ void led_fn_impl_join(led_fn_t* pfunc) {
     }
 }
 
+// copy line content into line_write replacing separator characters with newlines
 void led_fn_impl_split_base(led_fn_t* pfunc, const char* field_sep) {
     led_str_decl_str(sepsval, field_sep);
     led_zn_pre_process(pfunc);
@@ -737,11 +805,16 @@ void led_fn_impl_split_base(led_fn_t* pfunc, const char* field_sep) {
     led_zn_post_process();
 }
 
+// split line content using separator characters from argument 0
 void led_fn_impl_split(led_fn_t* pfunc) { led_fn_impl_split_base(pfunc, led_str_str(&pfunc->arg[0].lstr)); }
+// split line content using spaces, tabs, and newlines
 void led_fn_impl_split_space(led_fn_t* pfunc) { led_fn_impl_split_base(pfunc, " \t\n"); }
+// split line content using commas and semicolons
 void led_fn_impl_split_csv(led_fn_t* pfunc) { led_fn_impl_split_base(pfunc, ",;"); }
+// split line content using commas, semicolons, and whitespace
 void led_fn_impl_split_mixed(led_fn_t* pfunc) { led_fn_impl_split_base(pfunc, ",; \t\n"); }
 
+// replace zone characters with random characters from a charset
 void led_fn_impl_randomize_base(led_fn_t* pfunc, const char* charset, size_t len) {
     led_zn_pre_process(pfunc);
 
@@ -757,12 +830,19 @@ const char randomize_table_alnum[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEF
 const char randomize_table_hexa[] = "0123456789ABCDEF";
 const char randomize_table_mixed[] = "0123456789-_/=!:;,~#$*?%abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+// replace zone characters with random digits
 void led_fn_impl_randomize_num(led_fn_t* pfunc) { led_fn_impl_randomize_base(pfunc, randomize_table_num, sizeof randomize_table_num - 1); }
+// replace zone characters with random ASCII letters
 void led_fn_impl_randomize_alpha(led_fn_t* pfunc) { led_fn_impl_randomize_base(pfunc, randomize_table_alpha, sizeof randomize_table_alpha -1); }
+// replace zone characters with random alphanumeric characters
 void led_fn_impl_randomize_alnum(led_fn_t* pfunc) { led_fn_impl_randomize_base(pfunc, randomize_table_alnum, sizeof randomize_table_alnum - 1); }
+// replace zone characters with random uppercase hexadecimal digits
 void led_fn_impl_randomize_hexa(led_fn_t* pfunc) { led_fn_impl_randomize_base(pfunc, randomize_table_hexa, sizeof randomize_table_hexa - 1); }
+// replace zone characters with random mixed symbols and alphanumerics
 void led_fn_impl_randomize_mixed(led_fn_t* pfunc) { led_fn_impl_randomize_base(pfunc, randomize_table_mixed, sizeof randomize_table_mixed - 1); }
 
+// return the start offset of the filename part after the last slash
+// uses zone_start when the zone contains no slash
 size_t led_fn_helper_fname_pos() {
     size_t iname = led_str_rfind_uchar_zn(&led.line_prep.lstr, '/', led.line_prep.zone_start, led.line_prep.zone_stop);
     if (iname == led_str_len(&led.line_prep.lstr)) iname = led.line_prep.zone_start;
@@ -771,6 +851,8 @@ size_t led_fn_helper_fname_pos() {
     return iname;
 }
 
+// rewrite the filename after its last slash in lowercase
+// keeps dots and joins alphanumeric runs with underscores
 void led_fn_impl_fname_lower(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -796,6 +878,8 @@ void led_fn_impl_fname_lower(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// rewrite the filename after its last slash in uppercase
+// keeps dots and joins alphanumeric runs with underscores
 void led_fn_impl_fname_upper(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -821,6 +905,7 @@ void led_fn_impl_fname_upper(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// rewrite the filename after its last slash in camel case
 void led_fn_impl_fname_camel(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -850,6 +935,7 @@ void led_fn_impl_fname_camel(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// rewrite the filename after its last slash in lower snake case
 void led_fn_impl_fname_snake(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -875,6 +961,8 @@ void led_fn_impl_fname_snake(led_fn_t* pfunc) {
     led_zn_post_process();
 }
 
+// repeat the first argument character over the zone or a fixed count
+// repeats for each character in the zone when the count argument is zero or omitted
 void led_fn_impl_generate(led_fn_t* pfunc) {
     led_zn_pre_process(pfunc);
 
@@ -948,11 +1036,13 @@ led_fn_desc_t LED_FN_TABLE[] = {
 
 #define LED_FN_TABLE_MAX sizeof(LED_FN_TABLE)/sizeof(led_fn_desc_t)
 
+// return the function descriptor at the given table index or abort
 led_fn_desc_t* led_fn_table_descriptor(size_t id) {
     led_assert(id < LED_FN_TABLE_MAX, LED_ERR_INTERNAL, "Function index out of table");
     return LED_FN_TABLE + id;
 }
 
+// return the number of entries in the processor function table
 size_t led_fn_table_size() {
     return LED_FN_TABLE_MAX;
 }

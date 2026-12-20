@@ -22,6 +22,7 @@
 
 #define test(NAME) printf("-- %s...\n", #NAME);NAME();printf("OK\n")
 
+// test packed UTF-8 character representation and debug output
 void test_led_uchar() {
     char buf[5] = "";
     led_uchar_to_str(buf, 'â');
@@ -30,12 +31,14 @@ void test_led_uchar() {
     led_debug("led_uchar:   x=%X s=%s lc=%lc, ls=%lu, luc=%lu", uc, buf, uc, led_uchar_size_str(buf), led_uchar_size(uc));
 }
 
+// test membership checks for packed characters in strings
 void test_led_uchar_in_str() {
     led_assert(led_uchar_in_str('t', "a testAâ"), LED_ERR_INTERNAL, "led_uchar_in_str");
     led_assert(led_uchar_in_str('â', "a testAâ"), LED_ERR_INTERNAL, "led_uchar_in_str");
     led_assert(!led_uchar_in_str('b', "a testAâ"), LED_ERR_INTERNAL, "led_uchar_in_str");
 }
 
+// test string view append helpers with ASCII and UTF-8
 void test_led_str_app() {
     led_str_decl(test, 16);
     led_str_app_str(&test,"a test");
@@ -45,6 +48,7 @@ void test_led_str_app() {
     led_assert(led_str_equal_str(&test, "a testAâ"), LED_ERR_INTERNAL, "test_led_str_app");
 }
 
+// test reading and re-appending the last UTF-8 character
 void test_led_str_uchar_last() {
     led_str_decl(test, 16);
     led_str_app_str(&test,"test=à");
@@ -54,6 +58,7 @@ void test_led_str_uchar_last() {
     led_assert(led_str_equal_str(&test, "test=àà"), LED_ERR_INTERNAL, "test_led_str_uchar_last");
 }
 
+// test trimming matching trailing packed characters
 void test_led_str_trunk_uchar() {
     led_str_decl(test, 16);
     led_str_app_str(&test,"test=àa");
@@ -66,6 +71,7 @@ void test_led_str_trunk_uchar() {
     led_assert(led_str_equal_str(&test, "test="), LED_ERR_INTERNAL, "test_led_str_trunk_uchar");
 }
 
+// test forward UTF-8 foreach iteration with and without zones
 void test_led_str_foreach_uchar() {
     led_str_decl(test, 16);
     led_str_app_str(&test,"ÂBCDÊF");
@@ -88,6 +94,7 @@ void test_led_str_foreach_uchar() {
     led_assert(i == 3, LED_ERR_INTERNAL, "test_led_str_foreach_uchar_r: error in count");
 }
 
+// test reverse UTF-8 foreach iteration with and without zones
 void test_led_str_foreach_uchar_r() {
     led_str_decl_str(test, "ÂBCDÊF");
     led_debug("%s last is %lu", test.str, led_str_pos_uchar_prev(&test, led_str_len(&test)));
@@ -107,6 +114,7 @@ void test_led_str_foreach_uchar_r() {
     //led_assert(led_str_equal_str(&test, "test="), LED_ERR_INTERNAL, "test_led_str_foreach_uchar_zn");
 }
 
+// test token splitting and source advancement with UTF-8 delimiters
 void test_led_str_cut_next() {
     led_str_decl(test, 256);
     led_str_app_str(&test, "chara/charà/charÂ");
@@ -125,6 +133,7 @@ void test_led_str_cut_next() {
     led_assert(led_str_equal_str(&tok, "char1"), LED_ERR_INTERNAL, "test_led_str_cut_next");
 }
 
+// test string view prefix matching including boundaries
 void test_led_str_startswith() {
     led_str_decl_str(test1, "â short test");
     led_str_decl_str(test2, "â short");
@@ -140,6 +149,7 @@ void test_led_str_startswith() {
     led_assert(!led_str_startswith(&test1, &test4), LED_ERR_INTERNAL, "test_led_str_startswith (longer)");
 }
 
+// test C-string prefix matching on string views
 void test_led_str_startswith_str() {
     led_str_decl_str(test1, "â short test");
     led_debug("smaller");
@@ -153,6 +163,7 @@ void test_led_str_startswith_str() {
 }
 
 
+// test packed character search offsets including absent characters
 void test_led_str_find_uchar() {
     led_str_decl_str(test1, "â short tëst");
     size_t idx;
@@ -170,6 +181,22 @@ void test_led_str_find_uchar() {
     led_assert(idx == led_str_len(&test1), LED_ERR_INTERNAL, "test_led_str_find_uchar (not)");
 }
 
+// test blank-range, non-blank search, and line-end helpers
+void test_led_str_blank_zn() {
+    led_str_decl_str(test, " \tâ x\n  \n\t");
+    size_t len = led_str_len(&test);
+
+    led_assert(led_uchar_isblank(' ') && led_uchar_isblank('\t'), LED_ERR_INTERNAL, "test_led_str_blank_zn: isblank");
+    led_assert(!led_uchar_isblank('\n'), LED_ERR_INTERNAL, "test_led_str_blank_zn: isblank (newline)");
+    led_assert(led_str_isblank_zn(&test, 0, 2), LED_ERR_INTERNAL, "test_led_str_blank_zn: leading blanks");
+    led_assert(!led_str_isblank_zn(&test, 0, 3), LED_ERR_INTERNAL, "test_led_str_blank_zn: leading blanks (content)");
+    led_assert(led_str_find_notblank_zn(&test, 0, 3) == 2, LED_ERR_INTERNAL, "test_led_str_blank_zn: find content");
+    led_assert(led_str_isblank_zn(&test, 7, 9), LED_ERR_INTERNAL, "test_led_str_blank_zn: blank line");
+    led_assert(led_str_line_stop(&test, 0, len) == 6, LED_ERR_INTERNAL, "test_led_str_blank_zn: first line stop");
+    led_assert(led_str_line_stop(&test, 7, len) == 9, LED_ERR_INTERNAL, "test_led_str_blank_zn: second line stop");
+}
+
+// test substring search helpers for views and C strings
 void test_led_str_find() {
     led_str_decl_str(test, "â short tëst");
     led_str_decl_str(test_sub, "short");
@@ -179,6 +206,7 @@ void test_led_str_find() {
     led_assert(led_str_find_str(&test,"shot") == led_str_len(&test), LED_ERR_INTERNAL, "test_led_str_find_str: test sub not found");
 }
 
+// test line growth, copies, reset, and free for large content
 void test_led_line_big_line() {
     led_line_t line = {0};
     led_line_t copy = {0};
@@ -226,6 +254,7 @@ void test_led_line_big_line() {
     led_assert(line.buf == NULL && line.cap == 0 && !led_line_isinit(&line), LED_ERR_INTERNAL, "test_led_line_big_line: free");
 }
 
+// test reading long lines and EOF handling from a file
 void test_led_line_read_big() {
     FILE* file = tmpfile();
     led_assert(file != NULL, LED_ERR_INTERNAL, "test_led_line_read_big: tmpfile");
@@ -264,6 +293,7 @@ void test_led_line_read_big() {
 // LEDTEST main
 //-----------------------------------------------
 
+// run all led unit tests with locale-aware UTF-8 setup
 int main(int , char* []) {
     setlocale(LC_ALL, "");
     led.opt.verbose = true;
@@ -279,6 +309,7 @@ int main(int , char* []) {
     test(test_led_str_startswith);
     test(test_led_str_startswith_str);
     test(test_led_str_find_uchar);
+    test(test_led_str_blank_zn);
     test(test_led_str_find);
     test(test_led_line_big_line);
     test(test_led_line_read_big);

@@ -252,8 +252,18 @@ fi
 
 if [[ $TEST == 22 || $TEST == all ]]; then
     echo -e "\ntest 22:"
-    printf 'user=alice\n' | $SCRIPT_DIR/led 'kv//user' > $TEST_DIR/files_out/kv_single.txt || exit 1
+    printf 'user=alice\n' | $SCRIPT_DIR/led 'kv//user/=' > $TEST_DIR/files_out/kv_single.txt || exit 1
     test "$(cat $TEST_DIR/files_out/kv_single.txt)" = "alice" || exit 1
+    printf '  user = alice\n' | $SCRIPT_DIR/led 'kv//user/=' > $TEST_DIR/files_out/kv_blanks_eq.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_blanks_eq.txt)" = "alice" || exit 1
+    printf '  user :\talice\n' | $SCRIPT_DIR/led 'kv//user/:' > $TEST_DIR/files_out/kv_blanks_colon.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_blanks_colon.txt)" = "alice" || exit 1
+    printf 'key value\n' | $SCRIPT_DIR/led 'kv//key' > $TEST_DIR/files_out/kv_blank_default.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_blank_default.txt)" = "value" || exit 1
+    printf 'key     value\n' | $SCRIPT_DIR/led 'kv//key' > $TEST_DIR/files_out/kv_blank_multi.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_blank_multi.txt)" = "value" || exit 1
+    printf 'user\talice\n' | $SCRIPT_DIR/led 'kv//user' > $TEST_DIR/files_out/kv_blank_tab.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_blank_tab.txt)" = "alice" || exit 1
     cat - > $TEST_DIR/files_in/kv_record.txt<<EOT
 protocol=https
 host=github.com
@@ -262,7 +272,15 @@ password=s3=cret
 EOT
     $SCRIPT_DIR/led -p 'kv//username,password/=' -f $TEST_DIR/files_in/kv_record.txt > $TEST_DIR/files_out/kv_record.txt || exit 1
     test "$(cat $TEST_DIR/files_out/kv_record.txt)" = $'alice\ns3=cret' || exit 1
-    printf 'user: alice\nrole: admin\n' | $SCRIPT_DIR/led -p 'kv//user,role/: ' > $TEST_DIR/files_out/kv_sep.txt || exit 1
+    cat - > $TEST_DIR/files_in/kv_ssh_config.txt<<EOT
+Host example.com
+    HostName example.com
+    User    alice
+    Port    2222
+EOT
+    $SCRIPT_DIR/led -p 'kv//HostName,User,Port' -f $TEST_DIR/files_in/kv_ssh_config.txt > $TEST_DIR/files_out/kv_ssh_config.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/kv_ssh_config.txt)" = $'example.com\nalice\n2222' || exit 1
+    printf 'user: alice\nrole: admin\n' | $SCRIPT_DIR/led -p 'kv//user,role/:' > $TEST_DIR/files_out/kv_sep.txt || exit 1
     test "$(cat $TEST_DIR/files_out/kv_sep.txt)" = $'alice\nadmin' || exit 1
     printf 'a=1\nb=2\n' | $SCRIPT_DIR/led -p 'kv//b,a,c/=' > $TEST_DIR/files_out/kv_order.txt || exit 1
     test "$(cat $TEST_DIR/files_out/kv_order.txt)" = $'2\n1' || exit 1

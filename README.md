@@ -359,8 +359,9 @@ Extract values of key/value entries from the matching zone.
 `kv|key_value/[regex]/<key>,<key>[/<sep>]`
 
 - keys: comma-separated list of keys to extract, in the requested order
-- sep: key/value separator string, `=` by default
-- a key matches at the start of a line (or of the matching zone); its value runs until the end of that line
+- sep: key/value separator string; if omitted or made only of spaces/tabs, any run of spaces/tabs separates key and value (default)
+- leading spaces/tabs before a key are ignored; with an explicit separator, spaces/tabs before and after it are ignored
+- a key matches the first non-blank token of a line (or of the matching zone); its value runs from the first non-blank after the separator to the end of that line
 - the first matching entry is used for each key; missing keys are skipped
 - multiple values are output one per line
 - use packed mode `-p` to search a whole multi-line block or file
@@ -368,14 +369,17 @@ Extract values of key/value entries from the matching zone.
 Examples:
 
 ```sh
-# password value from a single key/value line
-./led 'kv//password'
+# password value from key=value or key = value
+./led 'kv//password/='
 
 # username and password from a packed multi-line record (separate output lines)
 git credential fill | ./led -p 'kv//username,password/='
 
-# custom key/value separator
-./led -p 'kv//user,role/: '
+# blank separator by default (e.g. ssh_config entries)
+./led -p 'kv//HostName,User,Port' -f ~/.ssh/config
+
+# custom key/value separator, blanks around it are ignored
+./led -p 'kv//user,role/:' -f config.txt
 ```
 
 ### Base64 encoding functions

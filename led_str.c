@@ -23,6 +23,8 @@
 // LED str functions
 //-----------------------------------------------
 
+// initialize a string view from a buffer and optional capacity
+// computes length with strlen when the buffer is non-NULL and derives size when it is zero
 led_str_t* led_str_init(led_str_t* lstr, char* buf, size_t size) {
     lstr->str = buf;
     if (!lstr->str) {
@@ -36,6 +38,7 @@ led_str_t* led_str_init(led_str_t* lstr, char* buf, size_t size) {
     return lstr;
 }
 
+// compile a PCRE2 UTF-8 pattern or abort on error
 pcre2_code* led_regex_compile(const char* pattern, size_t opt) {
     int pcre_err;
     PCRE2_SIZE pcre_erroff;
@@ -53,6 +56,7 @@ pcre2_code* led_regex_compile(const char* pattern, size_t opt) {
     return regex;
 }
 
+// return true if a regular expression matches anywhere in a string
 bool led_str_match(led_str_t* lstr, pcre2_code* regex) {
     pcre2_match_data* match_data = pcre2_match_data_create_from_pattern(regex, NULL);
     int rc = pcre2_match(regex, (PCRE2_SPTR)lstr->str, lstr->len, 0, 0, match_data, NULL);
@@ -60,6 +64,8 @@ bool led_str_match(led_str_t* lstr, pcre2_code* regex) {
     return rc > 0;
 }
 
+// match a string and return the byte offsets of a capture group
+// returns false when there is no match or the requested group is unset
 bool led_str_match_offset_group(led_str_t* lstr, pcre2_code* regex, int group, size_t* pzone_start, size_t* pzone_stop) {
     pcre2_match_data* match_data = pcre2_match_data_create_from_pattern(regex, NULL);
     int rc = pcre2_match(regex, (PCRE2_SPTR)lstr->str, lstr->len, 0, 0, match_data, NULL);
@@ -76,10 +82,13 @@ bool led_str_match_offset_group(led_str_t* lstr, pcre2_code* regex, int group, s
     return matched;
 }
 
+// match a string and return whole-match byte offsets
 bool led_str_match_offset(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop) {
     return led_str_match_offset_group(lstr, regex, 0, pzone_start, pzone_stop);
 }
 
+// match a string and return the highest set capture group offsets
+// uses group 0 when the pattern has no capture groups; used by function zones
 bool led_str_match_offset_selected(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop) {
     pcre2_match_data* match_data = pcre2_match_data_create_from_pattern(regex, NULL);
     int rc = pcre2_match(regex, (PCRE2_SPTR)lstr->str, lstr->len, 0, 0, match_data, NULL);
@@ -97,6 +106,8 @@ bool led_str_match_offset_selected(led_str_t* lstr, pcre2_code* regex, size_t* p
     return matched;
 }
 
+// split the next token at a Unicode delimiter and advance the source view
+// mutates the source buffer by NUL-terminating the extracted token view
 led_str_t* led_str_cut_next(led_str_t* lstr, led_uchar_t uc, led_str_t* stok) {
     led_str_clone(stok, lstr);
     led_str_foreach_uchar(lstr) {
@@ -126,6 +137,7 @@ size_t const led_uchar_size_table[] = {
     1,1,1,1,1,1,1,1,0,0,0,0,2,2,3,4
 };
 
+// read one UTF-8 byte sequence from a string into a packed uchar and return its size
 size_t led_uchar_from_str(const char* str, led_uchar_t* puchar) {
     size_t usize = led_uchar_size_str(str);
     *puchar = 0;
@@ -134,6 +146,7 @@ size_t led_uchar_from_str(const char* str, led_uchar_t* puchar) {
     return usize;
 }
 
+// encode a packed uchar into UTF-8 bytes and return the byte count
 size_t led_uchar_to_str(char* str, led_uchar_t uc) {
     uint32_t mask = 0xFF000000;
     size_t usize = 0;

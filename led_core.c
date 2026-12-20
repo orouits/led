@@ -29,6 +29,8 @@ led_t led;
 // LED line management
 //-----------------------------------------------
 
+// resize a line buffer to at least the requested size
+// reallocates storage, preserves content, and never shrinks the buffer
 led_line_t* led_line_resize(led_line_t* pline, size_t size) {
     if (size <= pline->cap)
         return pline;
@@ -52,6 +54,8 @@ led_line_t* led_line_resize(led_line_t* pline, size_t size) {
     return pline;
 }
 
+// grow a line buffer geometrically until it can hold needed bytes
+// keeps at least LED_BUF_MIN and delegates allocation to led_line_resize
 led_line_t* led_line_ensure(led_line_t* pline, size_t needed) {
     if (needed <= pline->cap)
         return pline;
@@ -69,6 +73,8 @@ led_line_t* led_line_ensure(led_line_t* pline, size_t needed) {
     return led_line_resize(pline, newcap);
 }
 
+// read one line from a file into a line buffer
+// grows the buffer as needed, strips the trailing newline, and resets zones and selection
 bool led_line_read(led_line_t* pline, FILE* file) {
     led_line_reset(pline);
     if (file == NULL)
@@ -119,6 +125,7 @@ bool led_line_read(led_line_t* pline, FILE* file) {
     return true;
 }
 
+// free all runtime line buffers held by the global led state
 void led_line_free_all() {
     led_line_free(&led.line_read);
     led_line_free(&led.line_prep);
@@ -133,6 +140,7 @@ void led_line_free_all() {
 // LED tech trace and error functions
 //-----------------------------------------------
 
+// release files, regexes, registers, and line buffers at shutdown
 void led_free() {
     if (led.opt.file_in && led.file_in.file) {
         fclose(led.file_in.file);
@@ -164,6 +172,8 @@ void led_free() {
     led_line_free_all();
 }
 
+// print an error and terminate when a condition is false
+// formats the optional message with varargs, frees resources, and exits with code
 void led_assert(bool cond, int code, const char* message, ...) {
     if (!cond) {
         if (message) {
@@ -178,6 +188,7 @@ void led_assert(bool cond, int code, const char* message, ...) {
     }
 }
 
+// abort with a PCRE2 error message when a PCRE2 status is negative
 void led_assert_pcre(int rc) {
     if (rc < 0) {
         pcre2_get_error_message(rc, led.buf_message, LED_MSG_MAX);
@@ -187,6 +198,7 @@ void led_assert_pcre(int rc) {
     }
 }
 
+// print a verbose debug message to stderr when enabled
 void led_debug(const char* message, ...) {
     if (led.opt.verbose) {
         va_list args;
@@ -211,6 +223,7 @@ pcre2_code* LED_REGEX_FUNC;
 pcre2_code* LED_REGEX_FUNC2;
 pcre2_code* LED_REGEX_ARG_OPTION;
 
+// compile all built-in regular expressions used by led
 void led_regex_init() {
     LED_REGEX_ALL_LINE = led_regex_compile("^.*$",0);
     LED_REGEX_BLANK_LINE = led_regex_compile("^[ \t]*$",0);
@@ -223,6 +236,7 @@ void led_regex_init() {
     LED_REGEX_ARG_OPTION = led_regex_compile("^-[a-zA-Z]+",0);
 }
 
+// free all built-in compiled regular expressions
 void led_regex_free() {
     if (LED_REGEX_ALL_LINE != NULL) { pcre2_code_free(LED_REGEX_ALL_LINE); LED_REGEX_ALL_LINE = NULL; }
     if (LED_REGEX_BLANK_LINE != NULL) { pcre2_code_free(LED_REGEX_BLANK_LINE); LED_REGEX_BLANK_LINE = NULL; }

@@ -95,48 +95,64 @@ typedef uint32_t led_uchar_t;
 
 extern const size_t led_uchar_size_table[];
 
+// extract the low ASCII byte from a packed UTF-8 character
 inline char led_uchar_to_char(led_uchar_t uc) {
     return (char)(uc & 0xFF);
 }
 
+// return the UTF-8 byte length of the leading character in a string
 inline size_t led_uchar_size_str(const char* str) {
     return led_uchar_size_table[(((uint8_t *)(str))[0] & 0xFF) >> 4];
 }
 
+// return the byte length of a packed UTF-8 character
 inline size_t led_uchar_size(led_uchar_t uc) {
     return 1 + ((uc & 0x8000)>>15) + ((uc & 0x800000)>>23) + ((uc & 0x80000000)>>31);
 }
 
+// check whether a byte is a UTF-8 continuation byte
 inline bool led_uchar_iscont(char c) {
     return (c & 0xC0) == 0x80;
 }
 
+// return the byte offset after the character at idx
 inline size_t led_uchar_pos_next(const char* str, size_t idx) {
     return idx + led_uchar_size_str(str + idx);
 }
 
+// return the byte offset of the character ending before idx
 inline size_t led_uchar_pos_prev(const char* str, size_t idx) {
     if (idx)
         for (idx--; idx && led_uchar_iscont(str[idx]); idx--);
     return idx;
 }
 
+// check whether a packed character is alphanumeric (low byte)
 inline bool led_uchar_isalnum(led_uchar_t uc) {
     return isalnum(led_uchar_to_char(uc));
 }
 
+// check whether a packed character is a digit (low byte)
 inline bool led_uchar_isdigit(led_uchar_t uc) {
     return isdigit(led_uchar_to_char(uc));
 }
 
+// check whether a packed character is whitespace (low byte)
 inline bool led_uchar_isspace(led_uchar_t uc) {
     return isspace(led_uchar_to_char(uc));
 }
 
+// check whether a packed character is blank space or tab (low byte)
+inline bool led_uchar_isblank(led_uchar_t uc) {
+    return isblank(led_uchar_to_char(uc));
+}
+
+// convert an uppercase ASCII packed character to lowercase
 inline led_uchar_t led_uchar_tolower(led_uchar_t uc) {
     if (uc >= 'A' && uc <= 'Z') uc = tolower(led_uchar_to_char(uc));
     return uc;
 }
+// convert a lowercase ASCII packed character to uppercase
 inline led_uchar_t led_uchar_toupper(led_uchar_t uc) {
     if (uc >= 'a' && uc <= 'z') uc = toupper(led_uchar_to_char(uc));
     return uc;
@@ -145,12 +161,14 @@ inline led_uchar_t led_uchar_toupper(led_uchar_t uc) {
 size_t led_uchar_to_str(char* str, led_uchar_t uc);
 size_t led_uchar_from_str(const char* str, led_uchar_t* puchar);
 
+// read a packed UTF-8 character from a NUL-terminated string
 inline led_uchar_t led_uchar_of_str(const char* str) {
     led_uchar_t uc;
     led_uchar_from_str(str, &uc);
     return uc;
 }
 
+// check whether a packed character appears in a NUL-terminated string
 inline bool led_uchar_in_str(led_uchar_t uc, const char* str) {
     led_foreach_uchar(str)
         if (uc == foreach.uc) return true;
@@ -218,34 +236,42 @@ typedef struct {
 
 #define led_str_foreach_uchar_r(VAR) led_str_foreach_uchar_zn_r(VAR, 0, led_str_len(VAR))
 
+// return the stored byte length of a string view
 inline size_t led_str_len(led_str_t* lstr) {
     return lstr->len;
 }
 
+// return the mutable buffer pointer of a string view
 inline char* led_str_str(led_str_t* lstr) {
     return lstr->str;
 }
 
+// return the buffer capacity of a string view
 inline size_t led_str_size(led_str_t* lstr) {
     return lstr->size;
 }
 
+// check whether a string view holds a non-NULL buffer
 inline bool led_str_isinit(led_str_t* lstr) {
     return lstr->str != NULL;
 }
 
+// check whether a string view is initialized and empty
 inline bool led_str_isempty(led_str_t* lstr) {
     return led_str_isinit(lstr) && lstr->len == 0;
 }
 
+// check whether a string view is initialized with content
 inline bool led_str_iscontent(led_str_t* lstr) {
     return led_str_isinit(lstr) && lstr->len > 0;
 }
 
+// check whether a string view has no room for another byte
 inline bool led_str_isfull(led_str_t* lstr) {
     return led_str_isinit(lstr) && lstr->len + 1 == lstr->size;
 }
 
+// zero all fields of a string view without freeing memory
 inline led_str_t* led_str_reset(led_str_t* lstr) {
     memset(lstr, 0, sizeof(*lstr));
     return lstr;
@@ -253,12 +279,14 @@ inline led_str_t* led_str_reset(led_str_t* lstr) {
 
 led_str_t* led_str_init(led_str_t* lstr, char* buf, size_t size);
 
+// clear a string view in place while keeping its buffer
 inline led_str_t* led_str_empty(led_str_t* lstr) {
     lstr->str[0] = '\0';
     lstr->len = 0;
     return lstr;
 }
 
+// alias another string view without copying its buffer
 inline led_str_t* led_str_clone(led_str_t* lstr, led_str_t* lstr_src) {
     lstr->str = lstr_src->str;
     lstr->len = lstr_src->len;
@@ -266,6 +294,8 @@ inline led_str_t* led_str_clone(led_str_t* lstr, led_str_t* lstr_src) {
     return lstr;
 }
 
+// copy a string view into existing storage, truncating if needed
+// requires a preallocated destination buffer and always NUL-terminates
 inline led_str_t* led_str_cpy(led_str_t* lstr, led_str_t* lstr_src) {
     lstr->len = 0;
     led_str_foreach_char(lstr_src)
@@ -276,6 +306,7 @@ inline led_str_t* led_str_cpy(led_str_t* lstr, led_str_t* lstr_src) {
     return lstr;
 }
 
+// copy a NUL-terminated string into existing storage, truncating if needed
 inline led_str_t* led_str_cpy_str(led_str_t* lstr, const char* str) {
     lstr->len = 0;
     led_foreach_char(str)
@@ -286,6 +317,7 @@ inline led_str_t* led_str_cpy_str(led_str_t* lstr, const char* str) {
     return lstr;
 }
 
+// append a string view to existing storage, truncating if needed
 inline led_str_t* led_str_app(led_str_t* lstr, led_str_t* lstr_src) {
     led_str_foreach_char(lstr_src)
         if (lstr->len+1 < lstr->size )
@@ -295,6 +327,7 @@ inline led_str_t* led_str_app(led_str_t* lstr, led_str_t* lstr_src) {
     return lstr;
 }
 
+// append a NUL-terminated string to existing storage, truncating if needed
 inline led_str_t* led_str_app_str(led_str_t* lstr, const char* str) {
     led_foreach_char(str)
         if (lstr->len+1 < lstr->size )
@@ -304,6 +337,7 @@ inline led_str_t* led_str_app_str(led_str_t* lstr, const char* str) {
     return lstr;
 }
 
+// append a byte range from a string view, truncating if needed
 inline led_str_t* led_str_app_zn(led_str_t* lstr, led_str_t* lstr_src, size_t start, size_t stop) {
     led_str_foreach_char_zn(lstr_src, start, stop)
         if (lstr->len+1 < lstr->size )
@@ -313,6 +347,7 @@ inline led_str_t* led_str_app_zn(led_str_t* lstr, led_str_t* lstr_src, size_t st
     return lstr;
 }
 
+// append one packed UTF-8 character if capacity allows
 inline led_str_t* led_str_app_uchar(led_str_t* lstr, led_uchar_t uc) {
     size_t uc_size = led_uchar_size(uc);
     if (lstr->len + uc_size < lstr->size) {
@@ -323,6 +358,7 @@ inline led_str_t* led_str_app_uchar(led_str_t* lstr, led_uchar_t uc) {
     return lstr;
 }
 
+// remove a trailing packed character when it equals uc
 inline led_str_t* led_str_trunk_uchar(led_str_t* lstr, led_uchar_t uc) {
     size_t idx = led_uchar_pos_prev(lstr->str, lstr->len);
     if (uc == led_uchar_of_str(lstr->str + idx)) {
@@ -332,12 +368,14 @@ inline led_str_t* led_str_trunk_uchar(led_str_t* lstr, led_uchar_t uc) {
     return lstr;
 }
 
+// remove the last UTF-8 character from a string view
 inline led_str_t* led_str_trunk_uchar_last(led_str_t* lstr) {
     while ( lstr->len > 0 && led_uchar_iscont(--(lstr->len)) );
     lstr->str[lstr->len] = '\0';
     return lstr;
 }
 
+// truncate a string view to at most len bytes
 inline led_str_t* led_str_trunk(led_str_t* lstr, size_t len) {
     if (len < lstr->len) {
         lstr->len = len;
@@ -346,6 +384,7 @@ inline led_str_t* led_str_trunk(led_str_t* lstr, size_t len) {
     return lstr;
 }
 
+// remove up to len bytes from the end of a string view
 inline led_str_t* led_str_trunk_end(led_str_t* lstr, size_t len) {
     if (len < lstr->len) {
         lstr->len -= len;
@@ -354,12 +393,14 @@ inline led_str_t* led_str_trunk_end(led_str_t* lstr, size_t len) {
     return lstr;
 }
 
+// trim trailing whitespace from a string view in place
 inline led_str_t* led_str_rtrim(led_str_t* lstr) {
     while (lstr->len > 0 && isspace(lstr->str[lstr->len-1])) lstr->len--;
     lstr->str[lstr->len] = '\0';
     return lstr;
 }
 
+// trim leading whitespace from a string view in place
 inline led_str_t* led_str_ltrim(led_str_t* lstr) {
     size_t i=0,j=0;
     for (; i < lstr->len && isspace(lstr->str[i]); i++);
@@ -369,12 +410,14 @@ inline led_str_t* led_str_ltrim(led_str_t* lstr) {
     return lstr;
 }
 
+// trim whitespace from both ends of a string view in place
 inline led_str_t* led_str_trim(led_str_t* lstr) {
     return led_str_ltrim(led_str_rtrim(lstr));
 }
 
 led_str_t* led_str_cut_next(led_str_t* lstr, led_uchar_t uc, led_str_t* stok);
 
+// return the packed UTF-8 character at byte offset idx
 inline led_uchar_t led_str_uchar_at(led_str_t* lstr, size_t idx) {
     if (led_uchar_iscont(lstr->str[idx])) return '\0';
     led_uchar_t uc;
@@ -382,19 +425,23 @@ inline led_uchar_t led_str_uchar_at(led_str_t* lstr, size_t idx) {
     return uc;
 }
 
+// return the UTF-8 byte size of the character at idx
 inline size_t led_str_uchar_size_at(led_str_t* lstr, size_t idx) {
     return idx <= lstr->len ? led_uchar_size_str(lstr->str + idx): 0;
 }
 
+// return the first packed UTF-8 character of a string view
 inline led_uchar_t led_str_uchar_first(led_str_t* lstr) {
     return led_str_uchar_at(lstr, 0);
 }
 
+// return the last packed UTF-8 character of a string view
 inline led_uchar_t led_str_uchar_last(led_str_t* lstr) {
     size_t idx = led_uchar_pos_prev(lstr->str, lstr->len);
     return led_uchar_of_str(lstr->str + idx);
 }
 
+// read the character at idx and optionally advance newidx
 inline led_uchar_t led_str_uchar_next(led_str_t* lstr, size_t idx, size_t* newidx) {
     led_uchar_t uc;
     size_t ucharlen = led_uchar_from_str(lstr->str + idx, &uc);
@@ -402,45 +449,54 @@ inline led_uchar_t led_str_uchar_next(led_str_t* lstr, size_t idx, size_t* newid
     return uc;
 }
 
+// return the byte offset after the character at idx
 inline size_t led_str_pos_uchar_next(led_str_t* lstr, size_t idx) {
     return led_uchar_pos_next(lstr->str, idx);
 }
 
+// read the character before idx and optionally set newidx to its start
 inline led_uchar_t led_str_uchar_prev(led_str_t* lstr, size_t idx, size_t* newidx) {
     idx = led_uchar_pos_prev(lstr->str, idx);
     if (newidx) *newidx = idx;
     return led_uchar_of_str(lstr->str + idx);
 }
 
+// return the byte offset before the character ending at idx
 inline size_t led_str_pos_uchar_prev(led_str_t* lstr, size_t idx) {
     return led_uchar_pos_prev(lstr->str, idx);
 }
 
 
+// return the nth 1-based packed character of a string view
 inline led_uchar_t led_str_uchar_n(led_str_t* lstr, size_t n) {
     led_str_foreach_uchar(lstr)
         if (foreach.uc_count == n)
             return foreach.uc;
     return '\0';
 }
+// return a pointer to byte offset idx or NULL inside a continuation byte
 inline char* led_str_str_at(led_str_t* lstr, size_t idx) {
     if (led_uchar_iscont(lstr->str[idx])) return '\0';
     return lstr->str + idx;
 }
 
+// compare two string views for byte equality
 inline bool led_str_equal(led_str_t* lstr1, led_str_t* lstr2) {
     return lstr1->len == lstr2->len && strcmp(lstr1->str, lstr2->str) == 0;
 }
 
+// compare a string view to a NUL-terminated string
 inline bool led_str_equal_str(led_str_t* lstr, const char* str) {
     return strcmp(lstr->str, str) == 0;
 }
 
+// compare a string suffix at idx to a NUL-terminated string
 inline bool led_str_equal_str_at(led_str_t* lstr, const char* str, size_t idx) {
     if ( idx > lstr->len ) return false;
     return strcmp(lstr->str + idx, str) == 0;
 }
 
+// check whether lstr1 contains lstr2 starting at byte offset start
 inline bool led_str_startswith_at(led_str_t* lstr1, led_str_t* lstr2, size_t start) {
     led_str_foreach_char(lstr2) {
         size_t i = foreach.i + start;
@@ -449,43 +505,80 @@ inline bool led_str_startswith_at(led_str_t* lstr1, led_str_t* lstr2, size_t sta
     return true;
 }
 
+// check whether lstr1 starts with lstr2
 inline bool led_str_startswith(led_str_t* lstr1, led_str_t* lstr2) {
     return led_str_startswith_at(lstr1, lstr2, 0);
 }
 
+// check whether a string view starts with a C string at byte offset start
 inline bool led_str_startswith_str_at(led_str_t* lstr, const char* str, size_t start) {
     led_str_decl_str(lstr2, str);
     return led_str_startswith_at(lstr, &lstr2, start);
 }
 
+// check whether a string view starts with a C string
 inline bool led_str_startswith_str(led_str_t* lstr, const char* str) {
     return led_str_startswith_str_at(lstr, str, 0);
 }
 
+// find a packed character in a byte range or return string length
 inline size_t led_str_find_uchar_zn(led_str_t* lstr, led_uchar_t uc, size_t start, size_t stop) {
     led_str_foreach_uchar_zn(lstr, start, stop)
         if (foreach.uc == uc) return foreach.i;
     return led_str_len(lstr);
 }
 
+// find a packed character in a string view or return string length
 inline size_t led_str_find_uchar(led_str_t* lstr, led_uchar_t uc) {
     return led_str_find_uchar_zn(lstr, uc, 0, lstr->len);
 }
 
+// find the first non-blank character in a byte range
+// clamps bounds to the string and returns stop when only blanks remain
+inline size_t led_str_find_notblank_zn(led_str_t* lstr, size_t start, size_t stop) {
+    if (!led_str_isinit(lstr)) return start;
+    if (start > lstr->len) start = lstr->len;
+    if (stop > lstr->len) stop = lstr->len;
+    if (start >= stop) return stop;
+    led_str_foreach_uchar_zn(lstr, start, stop)
+        if (!led_uchar_isblank(foreach.uc)) return foreach.i;
+    return stop;
+}
+
+// check whether a byte range contains only blanks or is empty
+inline bool led_str_isblank_zn(led_str_t* lstr, size_t start, size_t stop) {
+    return led_str_find_notblank_zn(lstr, start, stop) >= stop;
+}
+
+// return the byte offset of the next newline or stop if none
+// clamps bounds to the string and never scans past stop
+inline size_t led_str_line_stop(led_str_t* lstr, size_t start, size_t stop) {
+    if (!led_str_isinit(lstr)) return start;
+    if (start > lstr->len) start = lstr->len;
+    if (stop > lstr->len) stop = lstr->len;
+    if (start >= stop) return stop;
+    size_t pos = led_str_find_uchar_zn(lstr, '\n', start, stop);
+    return pos < stop ? pos : stop;
+}
+
+// find a packed character in reverse within a byte range or return string length
 inline size_t led_str_rfind_uchar_zn(led_str_t* lstr, led_uchar_t uc, size_t start, size_t stop) {
     led_str_foreach_uchar_zn_r(lstr, start, stop)
         if (foreach.uc == uc) return foreach.i;
     return led_str_len(lstr);
 }
 
+// find a packed character in reverse within a string view or return string length
 inline size_t led_str_rfind_uchar(led_str_t* lstr, led_uchar_t uc) {
     return led_str_rfind_uchar_zn(lstr, uc, 0, lstr->len);
 }
 
+// check whether a string view contains a packed character
 inline bool led_str_has_uchar(led_str_t* lstr, led_uchar_t uc) {
     return led_str_find_uchar(lstr, uc) < lstr->len;
 }
 
+// find a substring view and return its first byte offset or string length
 inline size_t led_str_find(led_str_t* lstr, led_str_t* lstr_sub) {
     size_t isub=0;
     led_str_foreach_char(lstr)
@@ -500,6 +593,7 @@ inline size_t led_str_find(led_str_t* lstr, led_str_t* lstr_sub) {
     return lstr->len;
 }
 
+// find a C substring and return its first byte offset or string length
 inline size_t led_str_find_str(led_str_t* lstr, const char* str_sub) {
     size_t isub=0;
     led_str_foreach_char(lstr)
@@ -514,6 +608,7 @@ inline size_t led_str_find_str(led_str_t* lstr, const char* str_sub) {
     return lstr->len;
 }
 
+// replace a string view with the libgen basename of its buffer
 inline led_str_t* led_str_basename(led_str_t* lstr) {
     lstr->str = basename(lstr->str);
     lstr->len = strlen(lstr->str);
@@ -521,6 +616,7 @@ inline led_str_t* led_str_basename(led_str_t* lstr) {
     return lstr;
 }
 
+// replace a string view with the libgen dirname of its buffer
 inline led_str_t* led_str_dirname(led_str_t* lstr) {
     lstr->str = dirname(lstr->str);
     lstr->len = strlen(lstr->str);
@@ -555,13 +651,15 @@ bool led_str_match_offset_group(led_str_t* lstr, pcre2_code* regex, int group, s
 bool led_str_match_offset(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop);
 bool led_str_match_offset_selected(led_str_t* lstr, pcre2_code* regex, size_t* pzone_start, size_t* pzone_stop);
 
+// compile a string view as a PCRE2 UTF-8 regex
 inline pcre2_code* led_str_regex_compile(led_str_t* pat, size_t opt) {
     return led_regex_compile(pat->str, opt);
 }
 
 
+// check whether a string view is empty or contains only blanks
 inline bool led_str_isblank(led_str_t* lstr) {
-    return led_str_match(lstr, LED_REGEX_BLANK_LINE) > 0;
+    return led_str_isblank_zn(lstr, 0, lstr->len);
 }
 
 //-----------------------------------------------
@@ -617,6 +715,7 @@ led_line_t* led_line_ensure(led_line_t* pline, size_t needed);
 bool led_line_read(led_line_t* pline, FILE* file);
 void led_line_free_all();
 
+// clear line content, zones, and selection while keeping allocated storage
 inline led_line_t* led_line_reset(led_line_t* pline) {
     pline->lstr.str = NULL;
     pline->lstr.len = 0;
@@ -627,12 +726,14 @@ inline led_line_t* led_line_reset(led_line_t* pline) {
     return pline;
 }
 
+// free a line buffer and zero its descriptor
 inline led_line_t* led_line_free(led_line_t* pline) {
     free(pline->buf);
     memset(pline, 0, sizeof *pline);
     return pline;
 }
 
+// ensure line storage exists and reset it to an empty initialized line
 inline led_line_t* led_line_init(led_line_t* pline) {
     led_line_ensure(pline, LED_BUF_MIN);
     pline->buf[0] = '\0';
@@ -645,19 +746,24 @@ inline led_line_t* led_line_init(led_line_t* pline) {
     return pline;
 }
 
+// check whether a line has an initialized string view
 inline bool led_line_isinit(led_line_t* pline) {
     return led_str_isinit(&pline->lstr);
 }
 
+// set the line selection flag and return its new value
 inline bool led_line_select(led_line_t* pline, bool selected) {
     pline->selected = selected;
     return selected;
 }
 
+// return the line selection flag
 inline bool led_line_isselected(led_line_t* pline) {
     return pline->selected;
 }
 
+// append a byte range from a string view to a line, growing as needed
+// handles self-overlapping source buffers with memmove to remain alias-safe
 inline led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_t start, size_t stop) {
     if (!led_line_isinit(pline))
         led_line_init(pline);
@@ -689,10 +795,12 @@ inline led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_
     return pline;
 }
 
+// append another line's content to a line
 inline led_line_t* led_line_app(led_line_t* pline, led_line_t* pline_src) {
     return led_line_app_zn(pline, &pline_src->lstr, 0, pline_src->lstr.len);
 }
 
+// append a NUL-terminated string to a line
 inline led_line_t* led_line_app_str(led_line_t* pline, const char* str) {
     if (str == NULL)
         return pline;
@@ -703,6 +811,7 @@ inline led_line_t* led_line_app_str(led_line_t* pline, const char* str) {
     return led_line_app_zn(pline, &src, 0, src.len);
 }
 
+// append one packed UTF-8 character to a line
 inline led_line_t* led_line_app_uchar(led_line_t* pline, led_uchar_t uc) {
     char ucbuf[4] = {0};
     size_t uc_size = led_uchar_to_str(ucbuf, uc);
@@ -713,6 +822,8 @@ inline led_line_t* led_line_app_uchar(led_line_t* pline, led_uchar_t uc) {
     return led_line_app_zn(pline, &src, 0, uc_size);
 }
 
+// copy another line's content, zones, and selection into a line
+// resets destination zones to the full copied line
 inline led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
     if (pline == pline_src)
         return pline;
@@ -735,14 +846,17 @@ inline led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
     return pline;
 }
 
+// append the selected zone of another line to a line
 inline led_line_t* led_line_append_zn(led_line_t* pline, led_line_t* pline_src) {
     return led_line_app_zn(pline, &pline_src->lstr, pline_src->zone_start, pline_src->zone_stop);
 }
 
+// append bytes before another line's selected zone
 inline led_line_t* led_line_append_before_zn(led_line_t* pline, led_line_t* pline_src) {
     return led_line_app_zn(pline, &pline_src->lstr, 0, pline_src->zone_start);
 }
 
+// append bytes after another line's selected zone
 inline led_line_t* led_line_append_after_zn(led_line_t* pline, led_line_t* pline_src) {
     return led_line_app_zn(pline, &pline_src->lstr, pline_src->zone_stop, pline_src->lstr.len);
 }

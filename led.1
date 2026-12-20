@@ -1,0 +1,934 @@
+.\" -*- mode: troff; coding: utf-8 -*-
+.TH "led" "1" ""
+.SH LED
+.SS
+OVERVIEW
+.LP
+Line EDitor (led) is a simple command line utility written in C to edit text files using the well known PCRE2 library (Philip Hazel) for modern REGEX syntax and more.
+It aims to cover in one tool common text search/replace/process transformations that often need multiple tools combined like sed, grep, tr, awk, perl, xargs \[u2026]
+.SS
+Features
+.IP "\(bu" 3
+simple search on multiple files like grep
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+advanced block search based on multiple regex boundaries
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+STDIN / STDOUT support for pipes
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+line based processing with linear workflow of up to 16 function steps
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+up to 50 specific text transform functions
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+up to 10 registers for memory store/recall in line processing workflow
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+simple function format, always applicable on a regex with zone capture.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+transformed lines can be executed as commands
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+UTF-8 full support in content and regex patterns
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+packed mode to group lines and search with multi-lines regexp
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+massive file sets handling
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+dynamic memory management optimized for massive file process and sizes: line buffers grow as needed.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+multiple exit code mode (standard match/change or \f(CR-x\fR output value)
+.SS
+Command line syntax
+.LP
+The \fBled\fR command line arguments are composed of sections in the following order:
+.LP
+.EX
+# direct invocation
+led [SELECTOR] [PROCESSOR] [-opts...] [-f] [FILES...]
+
+# file content piped invocation
+cat [FILES...] | led [SELECTOR] [PROCESSOR] [-opts...]
+
+# file names piped invocation
+ls [DIR] | led [SELECTOR] [PROCESSOR] [-opts...] -f
+.EE
+.IP "\(bu" 3
+The options (except \f(CR-f\fR) can be everywhere before \f(CR-f\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+after \f(CR-f\fR option all args are considered as file names.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+The section recognition (selector, processor) depends on the arguments format and content.
+.SS
+Invocation modes
+.LP
+There are 4 ways to invoke \fBled\fR:
+.IP "\(bu" 3
+direct mode with files
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+pipe mode with content
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+pipe mode with file names (massive changes)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+advanced pipe mode with file names (advanced massive changes)
+.SS
+Direct mode with file names
+.LP
+\f(CRled ... -f <file> <file> ...\fR
+.PP
+the \f(CR-f\fR option must be the last option, every subsequent argument is considered as an input file name.
+.SS
+Pipe mode with content
+.LP
+\f(CRcat <file> | led ...\fR
+.PP
+this is the default mode when the \f(CR-f\fR option is not given.
+.SS
+Pipe mode with file names
+.LP
+\f(CRfind <dir> | led ... -f\fR
+.PP
+the last argument is the \f(CR-f\fR option without any files behind. It tells led to read file names from STDIN.
+.PP
+This allows massive changes on multiple files.
+.SS
+Advanced pipe mode with file names
+.LP
+\f(CRfind <dir> | led ... -F -f | led ... -F -f | ...\fR
+.PP
+See options -F, -W, -A, -E and -D and examples to output filenames instead of content.
+.PP
+This allows multiple led invocations on multiple files and file trees.
+.SS
+PRINCIPLES
+.LP
+The global Led text processing pipeline is simple:
+- For each input file and each line of file:
+- read line ==> select line ==> process line ==> write line
+.PP
+The selector is defined once, the processor is composed of 0 (not defined) to 16 functions.
+- Using led without any processor (only selector), is similar to \fBgrep\fR usage (filter only).
+.SS
+Dynamic line buffers
+.LP
+Line buffers are allocated dynamically and start with \f(CRLED_BUF_MIN\fR (4 KiB).
+They grow geometrically (about 1.5x) as needed, so there is no fixed maximum
+line length; packed multi-line buffers grow the same way. Buffers are kept while
+processing an input file and freed between files.
+.SS
+The selector
+.LP
+The selector filters lines of input text that must be processed.
+.PP
+Example:
+.PP
+\f(CRcat <file> | led Test\fR
+.PP
+is equivalent to:
+.PP
+\f(CRcat <file> | grep Test\fR
+.PP
+but PCRE2 regex engine is used.
+.SS
+Selector syntax:
+.LP
+\f(CRled [start_regex|start_line] [+start_regex_shift] [stop_regex|stop_line|>stop_count] [+stop_regex_shift]\fR
+.PP
+Start selection condition
+- the input line matches start\fIregex or the line number matches start\fRline
+- an optional shift \f(CR+N\fR after \f(CRstart_regex\fR (start\fIregex\fRshift) of positive count of lines after the matching line (only valid with a regex start)
+.PP
+Stop selection condition
+- the input line matches stop\fIregex, or the line number matches stop\fRline, or the selected line count reaches \f(CR>stop_count\fR
+- stop\fIregex and stop\fRline stop before the matching line; \f(CR>stop_count\fR counts the lines selected in the current block (the first selected line is included)
+- \f(CR>stop_count\fR is only valid as a stop condition
+- an optional shift \f(CR+N\fR after \f(CRstop_regex\fR (stop\fIregex\fRshift) delays stopping by N lines: the stop matching line is included when N >= 1 (followed by N-1 lines), and selection closes before line stop+N
+- without shift, the matching line is not included into the last selected block of lines.
+.PP
+If start and stop conditions are defined it is possible to select several block of lines in the current text. Each time the start condition is met a new block of lines is selected until the stop condition is met. If the stop selection condition is not defined, only the lines matching the start condition are selected.
+.SS
+Selector examples:
+.LP
+.EX
+# output the first line only
+cat file.txt | led 1
+
+# output the block of 3 lines from line 10 (including line 10)
+cat file.txt | led 10 >3
+
+# output all lines containing abc (regex)
+cat file.txt | led abc
+
+# for each line containing \(gaabc\(ga output the block of lines until it contains \(gadef\(ga (not included)
+cat file.txt | led abc def
+
+# for each line containing \(gaabc\(ga output the block of lines until line 20 (not included)
+cat file.txt | led abc 20
+
+# for each line containing \(gaabc\(ga output the block of 5 lines (including the matching line)
+cat file.txt | led abc >5
+
+# output the block of lines from line 4 to a line containing \(gadef\(ga (not included)
+cat file.txt | led 4 def
+
+# for each line containing \(gaabc\(ga; output the line that is 2 lines after
+cat file.txt | led abc +2
+
+# output the block from 1 line after lines containing \(gaabc\(ga to a line containing \(gadef\(ga (not included)
+cat file.txt | led abc +1 def
+
+# output the block from lines containing \(gaabc\(ga to a line containing \(gadef\(ga (included)
+cat file.txt | led abc def +1
+
+# output the block from lines containing \(gaabc\(ga to \(gadef\(ga plus 1 next line (included)
+cat file.txt | led abc def +2
+
+# the block of contiguous selected lines will be processed 1 per 1 (default)
+cat file.txt | led abc >10 <processor>
+
+# the block of contiguous selected lines will be packed and processed all together (multi-line processing)
+cat file.txt | led abc >10 <processor> -p
+
+.EE
+.SS
+The processor
+.LP
+The processor is composed of 1 to a maximum of 16 functions applied sequentially on each line. Each function is a shell argument. If space or some specific shell char is used in a function definition, it must be quoted or escaped.
+.IP "\(bu" 3
+\f(CRfunction/args... 'function/a r g s...' function/args...\fR
+.LP
+If the processor is not defined (i.e. no function defined), led will just output lines selected by the selector
+.PP
+Each function process the current line and transform it inplace.
+.SS
+Function syntax:
+.LP
+A function always starts by the function name and the argument separator: \f(CRfunction/\fR. The argument separator can be replaced by \f(CR:\fR instead of \f(CR/\fR to facilitate the usage of \f(CR/\fR as char data.
+.PP
+The global format is \f(CRfunction/[regex][/arg1][/arg2]...\fR
+.PP
+Each function has a short name and a long name
+- example:  \f(CRs|substitute\fR
+.PP
+The first argument (arg0) is always a \f(CRregex\fR. It is used to identify a matching zone of the current line where the function is applied.
+.IP "\(bu" 3
+if the regex is NOT defined (empty)
+.RS
+.IP "\(bu" 3
+\f(CRfunction/\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CRfunction//arg1\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+the default regex is used (\f(CR\(ha.*$\fR; no implicit DOTALL, use the substitute \f(CRs\fR option or \f(CR(?s)\fR in packed mode)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+the function is applied on the whole line
+.RE
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+if the regex is defined
+.RS
+.IP "\(bu" 3
+\f(CRfunction/Abc.+/\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CRfunction/Abc.+/arg1\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+the function is applied on the matching zone only.
+.RE
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+if the regex is defined with capture block (\[u2026])
+.RS
+.IP "\(bu" 3
+\f(CRfunction/Abc(\ew+)/\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CRfunction/Abc(\ew+)/arg1\fR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+the function is applied on the last matched capture group only (allows improved zone definition)
+.RE
+.LP
+\fIDepending on the function, in some few cases, the regex can define multiple capture groups or can be not used\fR.
+.SS
+PROCESSOR FUNCTION REFERENCE
+.SS
+Substitute function
+.LP
+The \f(CRs|substitute\fR function allows to substitute string from a regex.
+.PP
+PCRE2 library substitution feature is used (see \c
+.UR https://www.pcre.org/current/doc/html/pcre2_substitute.html
+.UE \c
+).
+\f(CRPCRE2_SUBSTITUTE_EXTENDED\fR option is enabled by the \f(CRe\fR option (not enabled by default) (see \c
+.UR https://www.pcre.org/current/doc/html/pcre2api.html#SEC36
+.UE \c
+).
+.PP
+\f(CRs|substitute/[regex]/replace[/opts]\fR
+.IP "\(bu" 3
+regex: the search regex string
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+replace: the replace string
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+opts: character sequence of PCRE2 options
+.RS
+.IP "\(bu" 3
+g: PCRE2\fISUBSTITUTE\fRGLOBAL
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+e: PCRE2\fISUBSTITUTE\fREXTENDED (replacement string escapes; not PCRE2_EXTENDED)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+l: PCRE2\fISUBSTITUTE\fRLITERAL
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+s: PCRE2_DOTALL (\f(CR.\fR matches newlines)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+m: PCRE2_MULTILINE (\f(CR\(ha\fR/\f(CR$\fR match at internal newlines)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+x: PCRE2_EXTENDED (ignore pattern whitespace/comments)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+i: PCRE2_CASELESS
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+U: PCRE2_UNGREEDY
+.RE
+.LP
+The \f(CRs\fR, \f(CRm\fR, \f(CRx\fR, \f(CRi\fR, \f(CRU\fR options are applied when the regex is compiled; they cannot be changed by \f(CRpcre2_substitute()\fR. Inline PCRE2 modifiers such as \f(CR(?s)\fR or \f(CR(?sm)\fR work too. Without a regex, the default \f(CR\(ha.*$\fR only matches the whole input when DOTALL is enabled (\f(CRs\fR option or \f(CR(?s)\fR).
+.SS
+Delete function
+.LP
+Delete line
+.PP
+\f(CRd|delete/\fR
+.SS
+Insert function
+.LP
+Insert replaced line(s)
+.PP
+\f(CRi|insert/[regex]/<replace>[/N]\fR
+.IP "\(bu" 3
+replace: the replaced string to insert before line
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+N: number of line inserted, default 1
+.SS
+Append function
+.LP
+Append replaced line(s)
+.PP
+\f(CRa|append/[regex]/<replace>[/N]\fR
+.IP "\(bu" 3
+replace: the replaced string to append after line
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+N: number of line appended, default 1
+.SS
+Join function
+.LP
+Join lines.
+This function needs packed mode option \f(CR-p\fR to transmit all lines in the same buffer.
+.PP
+\f(CRj|join/\fR
+.SS
+Delete blank function
+.LP
+Delete blank lines.
+.PP
+\f(CRdb|delete_blank/\fR
+.SS
+Translate function
+.LP
+Translate characters string of a matching regex.
+.PP
+\f(CRtr|translate/[regex]/<src_chars>/<dst_chars>\fR
+.IP "\(bu" 3
+src_chars: a sequence of source characters to be replaced by dest characters
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+dst_chars: a sequence of dest characters
+.SS
+Case functions
+.LP
+Convert to various case
+.PP
+\f(CRcl|case_lower/[regex]\fR
+.PP
+\f(CRcu|case_upper/[regex]\fR
+.PP
+\f(CRcf|case_first/[regex]\fR
+.PP
+\f(CRcc|case_camel/[regex]\fR
+.PP
+\f(CRcs|case_snake/[regex]\fR
+.SS
+Quote functions
+.LP
+Quote and unquote if needed.
+.PP
+\f(CRqt|quote_simple/[regex]\fR
+.PP
+\f(CRqtd|quote_double/[regex]\fR
+.PP
+\f(CRqtb|quote_back/[regex]\fR
+.PP
+\f(CRqtr|quote_remove/[regex]\fR
+.SS
+Trim functions
+.LP
+\f(CRtm|trim/[regex]\fR
+.PP
+\f(CRtml|trim_left/[regex]\fR
+.PP
+\f(CRtmr|trim_right/[regex]\fR
+.SS
+Split functions
+.LP
+split line with given separators
+.PP
+\f(CRsp|split/[regex]/<sep_chars>\fR
+.PP
+split line with comma separators
+.PP
+\f(CRspc|split_csv/[regex]\fR
+.PP
+split line with space separators
+.PP
+\f(CRsps|split_space/[regex]\fR
+.PP
+split line with space and comma separators
+.PP
+\f(CRspm|split_mixed/[regex]\fR
+.SS
+Revert function
+.LP
+revert the char order of the line
+.PP
+\f(CRrv|revert/[regex]\fR
+.SS
+Field functions
+.LP
+Extract fields of a line.
+.PP
+\f(CRfld|field/[regex]/<N>/<sep_chars>[/count]\fR
+.PP
+\f(CRflc|field_csv/[regex]/<N>[/count]\fR
+.PP
+\f(CRfls|field_space/[regex]/<N>[/count]\fR
+.PP
+\f(CRflm|field_mixed/[regex]/<N>[/count]\fR
+.IP "\(bu" 3
+N: field offset (zero-based; 0 is the first field); if omitted, 0 is used.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+sep: separator chars
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+count: not yet implemented; intended to extract \f(CRcount\fR fields starting at field N, separated by a space (count = 1 by default)
+.SS
+Key/value function
+.LP
+Extract values of key/value entries from the matching zone.
+.PP
+\f(CRkv|key_value/[regex]/<key>,<key>[/<sep>]\fR
+.IP "\(bu" 3
+keys: comma-separated list of keys to extract, in the requested order
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+sep: key/value separator string, \f(CR=\fR by default
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+a key matches at the start of a line (or of the matching zone); its value runs until the end of that line
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+the first matching entry is used for each key; missing keys are skipped
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+multiple values are output one per line
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+use packed mode \f(CR-p\fR to search a whole multi-line block or file
+.LP
+Examples:
+.LP
+.EX
+# password value from a single key/value line
+\&./led 'kv//password'
+
+# username and password from a packed multi-line record (separate output lines)
+git credential fill | ./led -p 'kv//username,password/='
+
+# custom key/value separator
+\&./led -p 'kv//user,role/: '
+.EE
+.SS
+Base64 encoding functions
+.LP
+encode/decode lines.
+This function can work with \f(CR-p\fR packed mode to encode a block of lines or a whole file.
+.PP
+\f(CRb64e|base64_encode/[regex]\fR
+.PP
+\f(CRb64d|base64_decode/[regex]\fR
+.SS
+Url encoding function
+.LP
+URL encode line or part of line.
+.PP
+\f(CRurle|url_encode/[regex]\fR
+.SS
+Shell escaping functions
+.LP
+Escape chars for shell executions.
+.PP
+\f(CRshe|shell_escape/[regex]\fR
+.PP
+\f(CRshu|shell_unescape/[regex]\fR
+.SS
+Path functions
+.LP
+Modify path in a line.
+.PP
+\f(CRrp|realpath/[regex]\fR
+.PP
+\f(CRdn|dirname/[regex]\fR
+.PP
+\f(CRbn|basename/[regex]\fR
+.SS
+File name functions
+.LP
+Modify file name in a line, path prefix is not modified.
+.PP
+\f(CRfnl|fname_lower/[regex]\fR
+.PP
+\f(CRfnu|fname_upper/[regex]\fR
+.PP
+\f(CRfnf|fname_first/[regex]\fR
+.PP
+\f(CRfnc|fname_camel/[regex]\fR
+.PP
+\f(CRfns|fname_snake/[regex]\fR
+.SS
+Randomize functions
+.LP
+Generate randomized characters
+.PP
+\f(CRrzn|randomize_num/[regex]\fR
+.PP
+\f(CRrza|randomize_alpha/[regex]\fR
+.PP
+\f(CRrzan|randomize_alnum/[regex]\fR
+.PP
+\f(CRrzh|randomize_hexa/[regex]\fR
+.PP
+\f(CRrzm|randomize_mixed/[regex]\fR
+.SS
+Generate chars function
+.LP
+Generate randomized characters
+.PP
+\f(CRgen|generate/[regex]/<char>[/N]\fR
+.IP "\(bu" 3
+char: the character to repeat
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+N: repeated char count; if omitted or 0, generate one char for each character of the matching zone
+.SS
+Range function
+.LP
+Extract a range of characters in the line
+.PP
+\f(CRrn|range_sel/[regex]/N[/C]\fR
+.PP
+Extract all characters in the line except for the range given
+.PP
+\f(CRrnu|range_unsel/[regex]/N[/C]\fR
+.IP "\(bu" 3
+N: start offset (zero-based; if N is negative, it is relative to the end of line)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+C: character count; if omitted, select until the end of line
+.SS
+Register functions
+.LP
+Registering line or part of line into one or more temporary registers (0 to 9)
+A register can be used in a substitute replace string with \f(CR$R\fR or \f(CR$R<N>\fR notation (N = 0..9).
+.PP
+\f(CRr|register/[regex][/N]\fR
+.IP "\(bu" 3
+without N: each capture of the regex is copied into subsequent register IDs
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+N: the last matched capture group (or whole match if there is no capture) is copied in the given register ID
+.LP
+\f(CRr/\fR => all the line into R0
+.PP
+\f(CRr/=(\ew+)/\fR => first captured group of line into R0
+.PP
+\f(CRr/=(\ew+)/2\fR => first captured group of line into R2
+.PP
+\f(CRr//1\fR => all the line into R1
+.PP
+\f(CRr/(\ew+),(\ew+)/\fR => all the matching zone into R0, first capture into R1, second capture into R2
+.PP
+Copy a register value (or part of the value) to line
+.PP
+\f(CRrr|register_recall/[regex][/N]\fR
+.IP "\(bu" 3
+\f(CR[regex]\fR: regex to copy only a part of the register value
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CRN\fR: the register ID to be copied, 0 if not defined.
+.LP
+\f(CRrr/\fR => R0 copied to the current line
+.PP
+\f(CRrr//1\fR => R1 copied to the current line
+.PP
+\f(CRrr/=(\ew+)/1\fR => first captured group of R1 copied to the current line
+.SS
+OPTIONS
+.SS
+Selector options
+.IP "\(bu" 3
+\f(CR-n\fR invert selection
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-p\fR pack contiguous selected lines in one multi-line before function processing (does not imply \f(CRPCRE2_DOTALL\fR; use \f(CR(?s)\fR or the substitute \f(CRs\fR option for \f(CR.\fR to match newlines)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-s\fR output only selected
+.SS
+Processor options
+.IP "\(bu" 3
+\f(CR-m\fR output only the processed matching zone when a function regex is used
+.SS
+File options
+.IP "\(bu" 3
+\f(CR-f\fR read file names (paths) from STDIN instead of content, or from command line if followed by arguments as file names (file section)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-U\fR (not implemented yet): when combined with \f(CR-F\fR, also output unchanged file names
+.LP
+The following file options write filenames to STDOUT instead of file content. This allows advanced pipe mode on chained led invocations on multiple given files from STDIN. \f(CR-F\fR and \f(CR-D\fR require input file names (\f(CR-f\fR with file names or a piped file list); \f(CR-W\fR and \f(CR-A\fR also work with piped content.
+.IP "\(bu" 3
+\f(CR-F\fR change each input file inplace.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-W<path>\fR write content to a fixed file
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-A<path>\fR append content to a fixed file
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-E<ext>\fR  write content to .ext
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-D<dir>\fR  write to same file names in a given target dir.
+.SS
+Execution option
+.IP "\(bu" 3
+\f(CR-X\fR execute each line (after processing) instead of output.
+.SS
+Global options
+.IP "\(bu" 3
+\f(CR-v\fR verbose to STDERR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-r\fR report to STDERR
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-q\fR quiet, do not output anything (exit code only) (not implemented yet)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-e\fR filter blank lines
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-x\fR exit code on output value (\f(CRLED_SUCCESS\fR = output not empty, \f(CRLED_NO_RESULT\fR = output empty, \f(CRLED_ERR_*\fR = error)
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+\f(CR-h\fR display help
+.SS
+EXIT CODES
+.LP
+Exit code constants are defined in \f(CRled.h\fR under LED error management.
+.PP
+Standard mode:
+- \f(CRLED_SUCCESS\fR (0) = match found or change done
+- \f(CRLED_NO_RESULT\fR (1) = no match found and no change done
+.PP
+On value mode (\f(CR-x\fR option):
+- \f(CRLED_SUCCESS\fR (0) = output not empty
+- \f(CRLED_NO_RESULT\fR (1) = output empty
+.PP
+Errors (both modes):
+- \f(CRLED_ERR_ARG\fR (2) = argument error
+- \f(CRLED_ERR_PCRE\fR (3) = PCRE error
+- \f(CRLED_ERR_FILE\fR (4) = file error
+- \f(CRLED_ERR_INTERNAL\fR (5) = internal error
+.SS
+EXAMPLES
+.SS
+\(lqgrep\(rq like
+.LP
+\f(CRcat file.txt | led <regex>\fR
+.PP
+\f(CRled <regex> -f file.txt\fR
+.SS
+\(lqsed\(rq like for simple substitute
+.LP
+\f(CRled s/<regex>/<replace> -f file.txt\fR
+.PP
+\f(CRcat file.txt | led s/<regex>/<replace> -Wfile-changed.txt\fR
+.SS
+change in-place:
+.LP
+\f(CRled s/<regex>/<replace> -F -f file.txt\fR
+.SS
+massive multi change inplace:
+.LP
+\f(CRls -1 *.txt | led s/<regex>/<replace> s/<regex>/<replace>  ... -F -f\fR
+.SS
+massive command execution (rename files in camel case)
+.LP
+\f(CRfind /path/to/dir -type f | led she/ r/ shu/ fnc/ 's//mv $R $0' -X\fR
+.SS
+STATUS
+.IP "\(bu" 3
+Some documented options are not all implemented yet.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+Tests coverage is not fully completed (in progress).
+.LP
+Global current status is unstable.
+.SS
+FUTURE PLANS
+.IP "\(bu" 3
+Add man pages.
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+Add hash and encryption functions
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+Add negative shift on line selection
+.if n \
+.sp -1
+.if t \
+.sp -0.25v
+.IP "\(bu" 3
+re-write \fBled\fR in Rust !

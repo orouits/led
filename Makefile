@@ -18,6 +18,9 @@ ARCNAME		= $(APP)-linux-amd64.tgz
 LIBS        = -lpcre2-8 -lb64
 VERSION     = 1.1.0
 INSTALLDIR  = /usr/local/bin/
+MANDIR      = /usr/local/share/man/man1/
+MANPAGE     = $(APP).1
+LOWDOWN     = lowdown
 
 ####### Build rules
 
@@ -43,6 +46,7 @@ clean:
 	rm -f *.o $(APP) $(APP)test $(APPTEST)
 	rm -f ~/.local/bin/$(APP)
 	rm -f *.tgz
+	rm -f $(MANPAGE)
 	rm -rf test
 
 distclean: clean
@@ -55,23 +59,35 @@ utest: $(APPTEST)
 test: $(APP) utest
 	./test.sh
 
+####### Documentation
+
+man: $(MANPAGE)
+
+$(MANPAGE): README.md
+	@command -v $(LOWDOWN) >/dev/null 2>&1 || { echo "ERROR: $(LOWDOWN) not found"; exit 1; }
+	$(LOWDOWN) -s -t man -M title=$(APP) -M section=1 -o $@ README.md
+
 ####### Install and package
-
-install: $(APP)
-	sudo mkdir -p $(INSTALLDIR)
-	sudo cp $(SOURCEDIR)$(APP) $(INSTALLDIR)$(APP)
-
-uninstall:
-	sudo rm -f $(INSTALLDIR)$(APP)
-
-deb: $(APP)
-	#not implemented
 
 $(ARCNAME): all
 	rm -f $(ARCNAME)
 	tar -czf $(ARCNAME) $(APP)
 
-release: $(ARCNAME) VERSION
+install: $(APP) $(MANPAGE)
+	sudo mkdir -p $(INSTALLDIR) $(MANDIR)
+	sudo cp $(SOURCEDIR)$(APP) $(INSTALLDIR)$(APP)
+	sudo cp $(SOURCEDIR)$(MANPAGE) $(MANDIR)$(MANPAGE)
+
+uninstall:
+	sudo rm -f $(INSTALLDIR)$(APP)
+	sudo rm -f $(MANDIR)$(MANPAGE)
+
+deb: $(APP)
+	#not implemented
+
+####### Install and package
+
+release: $(ARCNAME)
 	git pull
 	@if ! ./$(APP) '^## Release $(VERSION)$$' -f CHANGELOG.md >/dev/null; then \
 		./$(APP) -p 's/\A# CHANGELOG\n+/# CHANGELOG\n\n## Release $(VERSION)\n\n/e' -F -f CHANGELOG.md >/dev/null; \

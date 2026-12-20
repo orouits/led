@@ -363,7 +363,7 @@ Extract values of key/value entries from the matching zone.
 - a key matches at the start of a line (or of the matching zone); its value runs until the end of that line
 - the first matching entry is used for each key; missing keys are skipped
 - multiple values are output one per line
-- use packed mode `-p` to search a whole multi-line block, such as a git credential record
+- use packed mode `-p` to search a whole multi-line block or file
 
 Examples:
 

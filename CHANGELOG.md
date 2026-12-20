@@ -1,5 +1,7 @@
 # CHANGELOG
 
+## Release 1.1.0
+
 **assisted by AI**
 - ADD dynamic line memory management to resolve size limits.
 - ADD exit code modes improvement and `-x` option implementation

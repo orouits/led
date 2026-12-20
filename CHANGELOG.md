@@ -3,6 +3,7 @@
 ## Release NEXT
 
 - Dynamic line memory management to resolve size limits.
+- Exit code modes improvement and `-x` option implementation
 - CHANGE substitute options `s/m/x/i/U` set regex compile flags; packed mode no longer implies `PCRE2_DOTALL`.
 - FIX various string operation bugs
 

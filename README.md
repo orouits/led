@@ -19,7 +19,7 @@ It aims to cover in one tool common text search/replace/process transformations 
 - packed mode to group lines and search with multi-lines regexp
 - massive file sets handling
 - dynamic memory management optimized for massive file process and sizes: line buffers grow as needed.
-- multiple exit code mode (not implemented yet)
+- multiple exit code mode (standard match/change or `-x` output value)
 
 ### Command line syntax
 
@@ -493,25 +493,26 @@ The following file options write filenames to STDOUT instead of file content. Th
 - `-r` report to STDERR
 - `-q` quiet, do not output anything (exit code only) (not implemented yet)
 - `-e` filter blank lines
-- `-x` exit code on value (not implemented yet)
+- `-x` exit code on output value (`LED_SUCCESS` = output not empty, `LED_NO_RESULT` = output empty, `LED_ERR_*` = error)
 - `-h` display help
 
 ## EXIT CODES
 
-Exit code mode (`-x`) is not implemented yet: **led** currently returns `0` on
-success and a non-zero internal error code on assertion failures.
+Exit code constants are defined in `led.h` under LED error management.
 
-Intended modes (not implemented yet):
+Standard mode:
+- `LED_SUCCESS` (0) = match found or change done
+- `LED_NO_RESULT` (1) = no match found and no change done
 
-Standard:
-- `0` = match/change
-- `1` = no match
-- `2` = internal error
+On value mode (`-x` option):
+- `LED_SUCCESS` (0) = output not empty
+- `LED_NO_RESULT` (1) = output empty
 
-On value (see `-x` option):
-- `0` = output not empty
-- `1` = no match/change
-- `2` = internal error
+Errors (both modes):
+- `LED_ERR_ARG` (2) = argument error
+- `LED_ERR_PCRE` (3) = PCRE error
+- `LED_ERR_FILE` (4) = file error
+- `LED_ERR_INTERNAL` (5) = internal error
 
 ## EXAMPLES
 

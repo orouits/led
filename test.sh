@@ -64,62 +64,62 @@ echo -e "\ntest = $TEST"
 
 if [[ $TEST == 1 || $TEST == all ]]; then
     echo -e "\ntest 1:"
-    cat $TEST_DIR/files_in/file_0 | $SCRIPT_DIR/led -v AA || exit 1
+    cat $TEST_DIR/files_in/file_0 | $SCRIPT_DIR/led -v AA || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 2 || $TEST == all ]]; then
     echo -e "\ntest 2:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 3 || $TEST == all ]]; then
     echo -e "\ntest 3:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -F -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -F -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 4 || $TEST == all ]]; then
     echo -e "\ntest 4:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -W$TEST_DIR/files_out/write -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -W$TEST_DIR/files_out/write -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 5 || $TEST == all ]]; then
     echo -e "\ntest 5:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -A$TEST_DIR/files_out/append -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -A$TEST_DIR/files_out/append -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 6 || $TEST == all ]]; then
     echo -e "\ntest 6:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -D$TEST_DIR/files_out -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v TEST -D$TEST_DIR/files_out -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 7 || $TEST == all ]]; then
     echo -e "\ntest 7:"
-    ls $TEST_DIR/files_in/file_0 | $SCRIPT_DIR/led -v AA -W$TEST_DIR/files_out/file_0 -f | $SCRIPT_DIR/led -v 'TE.*' -W$TEST_DIR/files_out/file_02 -f || exit 1
+    ls $TEST_DIR/files_in/file_0 | $SCRIPT_DIR/led -v AA -W$TEST_DIR/files_out/file_0 -f | $SCRIPT_DIR/led -v 'TE.*' -W$TEST_DIR/files_out/file_02 -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 9 || $TEST == all ]]; then
     echo -e "\ntest 9:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v AA -E.out1 -f | $SCRIPT_DIR/led -v 'TE.*' -E.out2 -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v AA -E.out1 -f | $SCRIPT_DIR/led -v 'TE.*' -E.out2 -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 10 || $TEST == all ]]; then
     echo -e "\ntest 10:"
-    ls $TEST_DIR/files_in/file_pass | $SCRIPT_DIR/led -v _pwd -E.enc 'b64e/_pwd: "(.+)"/' -f | $SCRIPT_DIR/led -v _pwd -E.dec 'b64d/_pwd: "(.+)"/' -f || exit 1
+    ls $TEST_DIR/files_in/file_pass | $SCRIPT_DIR/led -v _pwd -E.enc 'b64e/_pwd: "(.+)"/' -f | $SCRIPT_DIR/led -v _pwd -E.dec 'b64d/_pwd: "(.+)"/' -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 11 || $TEST == all ]]; then
     echo -e "\ntest 11:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led _pwd -F 'b64e/(.+)' -f | $SCRIPT_DIR/led -r _pwd -E.dec 'b64d/(.+)' -f || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led _pwd -F 'b64e/(.+)' -f | $SCRIPT_DIR/led -r _pwd -E.dec 'b64d/(.+)' -f || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 12 || $TEST == all ]]; then
     echo -e "\ntest 12:"
-    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v r// fnu// 's//$R $0/' || exit 1
+    ls $TEST_DIR/files_in/* | $SCRIPT_DIR/led -v r// fnu// 's//$R $0/' || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 13 || $TEST == all ]]; then
     echo -e "\ntest 13:"
-    ls $TEST_DIR/files_to_mv/* | $SCRIPT_DIR/led -v she// r// shu// fnc// 's//mv $R $0/' -X || exit 1
+    ls $TEST_DIR/files_to_mv/* | $SCRIPT_DIR/led -v she// r// shu// fnc// 's//mv $R $0/' -X || [ $? -eq 1 ] || exit 1
 fi
 
 if [[ $TEST == 14 || $TEST == all ]]; then
@@ -132,7 +132,7 @@ FLAG
 EXISTING LINE 3
 EXISTING LINE 4
 EOT
-    $SCRIPT_DIR/led -v -p 's/[^a]EXISTING.*LINE..$/replaced/s'  -W$TEST_DIR/files_out/multiline.txt -f $TEST_DIR/files_in/multiline.txt || exit 1
+    $SCRIPT_DIR/led -v -p 's/[^a]EXISTING.*LINE..$/replaced/s'  -W$TEST_DIR/files_out/multiline.txt -f $TEST_DIR/files_in/multiline.txt || [ $? -eq 1 ] || exit 1
 cat $TEST_DIR/files_out/multiline.txt
 fi
 
@@ -144,7 +144,7 @@ if [[ $TEST == 15 || $TEST == all ]]; then
         head -c $BIG_LINE_LEN /dev/zero | tr '\0' 'x'
         printf ':TAIL\n'
     } > $TEST_DIR/files_in/bigline.txt
-    $SCRIPT_DIR/led -v 's/^BIGLINE:(x+):TAIL$/BIGLINE:$1:OK/' -W$TEST_DIR/files_out/bigline.txt -f $TEST_DIR/files_in/bigline.txt || exit 1
+    $SCRIPT_DIR/led -v 's/^BIGLINE:(x+):TAIL$/BIGLINE:$1:OK/' -W$TEST_DIR/files_out/bigline.txt -f $TEST_DIR/files_in/bigline.txt || [ $? -eq 1 ] || exit 1
     test $(wc -c < $TEST_DIR/files_out/bigline.txt) -eq $((8 + BIG_LINE_LEN + 3 + 1)) || exit 1
     test "$(tail -c 4 $TEST_DIR/files_out/bigline.txt)" = ":OK" || exit 1
     echo "big line: $(wc -c < $TEST_DIR/files_out/bigline.txt) bytes OK"
@@ -157,18 +157,51 @@ if [[ $TEST == 16 || $TEST == all ]]; then
         for i in {1..400}; do printf 'PACK-LINE-%03d-xxxxxxxxxxxxxxxxxxxxxxxx\n' "$i"; done
         printf 'PACK-END\n'
     } > $TEST_DIR/files_in/pack_big.txt
-    $SCRIPT_DIR/led -v -p 's/(?s)^PACK-BEGIN\n.*PACK-END$/PACKED-OK/' -W$TEST_DIR/files_out/pack_big.txt -f $TEST_DIR/files_in/pack_big.txt || exit 1
+    $SCRIPT_DIR/led -v -p 's/(?s)^PACK-BEGIN\n.*PACK-END$/PACKED-OK/' -W$TEST_DIR/files_out/pack_big.txt -f $TEST_DIR/files_in/pack_big.txt || [ $? -eq 1 ] || exit 1
     test "$(cat $TEST_DIR/files_out/pack_big.txt)" = "PACKED-OK" || exit 1
     echo "big packed file: $(wc -c < $TEST_DIR/files_in/pack_big.txt) bytes in, $(wc -c < $TEST_DIR/files_out/pack_big.txt) bytes out OK"
 fi
 
 if [[ $TEST == 17 || $TEST == all ]]; then
     echo -e "\ntest 17:"
-    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's//X/s' > $TEST_DIR/files_out/subst_default.txt || exit 1
+    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's//X/s' > $TEST_DIR/files_out/subst_default.txt || [ $? -eq 1 ] || exit 1
     test "$(cat $TEST_DIR/files_out/subst_default.txt)" = "X" || exit 1
-    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's/^[AB]$/X/gm' > $TEST_DIR/files_out/subst_multiline.txt || exit 1
+    printf 'A\nB\n' | $SCRIPT_DIR/led -v -p 's/^[AB]$/X/gm' > $TEST_DIR/files_out/subst_multiline.txt || [ $? -eq 1 ] || exit 1
     test "$(cat $TEST_DIR/files_out/subst_multiline.txt)" = $'X\nX' || exit 1
     echo "substitute compile flags OK"
+fi
+
+if [[ $TEST == 18 || $TEST == all ]]; then
+    echo -e "\ntest 18:"
+    printf 'A\nB\n' | $SCRIPT_DIR/led -x 'B' > $TEST_DIR/files_out/exit_ok.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/exit_ok.txt)" = "B" || exit 1
+    printf '' | $SCRIPT_DIR/led -x > $TEST_DIR/files_out/exit_empty.txt
+    test $? -eq 1 || exit 1
+    printf 'A\nB\n' | $SCRIPT_DIR/led -x -s '^Z$' > $TEST_DIR/files_out/exit_nomatch.txt
+    test $? -eq 1 || exit 1
+    printf 'A\n' | $SCRIPT_DIR/led -x -Z >/dev/null 2>&1
+    test $? -eq 2 || exit 1
+    echo "exit code mode OK"
+fi
+
+if [[ $TEST == 19 || $TEST == all ]]; then
+    echo -e "\ntest 19:"
+    printf 'A\nB\n' | $SCRIPT_DIR/led 'B' >/dev/null || exit 1
+    printf 'A\nB\n' | $SCRIPT_DIR/led 'Z' >/dev/null
+    test $? -eq 1 || exit 1
+    printf 'A\n' | $SCRIPT_DIR/led 's/A/C/' >/dev/null || exit 1
+    printf 'A\n' | $SCRIPT_DIR/led 's/Z/C/' >/dev/null
+    test $? -eq 1 || exit 1
+    printf 'a\n' | $SCRIPT_DIR/led 'cu/' >/dev/null || exit 1
+    printf 'A\n' | $SCRIPT_DIR/led 'cu/' >/dev/null
+    test $? -eq 1 || exit 1
+    $SCRIPT_DIR/led -Z >/dev/null 2>&1
+    test $? -eq 2 || exit 1
+    printf 'A\n' | $SCRIPT_DIR/led '(' >/dev/null 2>&1
+    test $? -eq 3 || exit 1
+    $SCRIPT_DIR/led -f /tmp/opencode/led-no-such-file >/dev/null 2>&1
+    test $? -eq 4 || exit 1
+    echo "standard exit code mode OK"
 fi
 
 echo -e "\nfiles:"

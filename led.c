@@ -425,7 +425,7 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
     -r  report to STDERR\n\
     -q  quiet, do not output anything (exit code only) (not implemented yet)\n\
     -e  filter blank lines\n\
-    -x  exit code on value (not implemented yet)\n\
+    -x  exit code on output value instead of match/change (0=not empty, 1=empty, 2-5=error)\n\
     -h  display help\n\
 \n\
 ## Selector Options:\n\
@@ -649,6 +649,7 @@ void led_process_write() {
         fwrite(led_str_str(&led.line_write.lstr), sizeof *led_str_str(&led.line_write.lstr), led_str_len(&led.line_write.lstr), led.file_out.file);
         fflush(led.file_out.file);
         led.report.line_write_count++;
+        led.report.output_written = true;
     }
     led_line_reset(&led.line_write);
 }
@@ -657,12 +658,14 @@ void led_process_exec() {
     led_debug("led_process_exec: ");
     if (led_line_isinit(&led.line_write) && !led_str_isblank(&led.line_write.lstr)) {
         led_debug("led_process_exec: exec line num=%d len=%d command=%s", led.sel.total_count, led_str_len(&led.line_write.lstr), led_str_str(&led.line_write.lstr));
+        led.report.change_done = true;
         FILE *fp = popen(led_str_str(&led.line_write.lstr), "r");
         led_assert(fp != NULL, LED_ERR_ARG, "Command error");
         led_str_decl(output, 4096);
         while (led_str_isinit(led_str_init(&output, fgets(led_str_str(&output), led_str_size(&output), fp), led_str_size(&output)))) {
             fwrite(led_str_str(&output), sizeof *led_str_str(&output), led_str_len(&output), led.file_out.file);
             fflush(led.file_out.file);
+            led.report.output_written = true;
         }
         pclose(fp);
     }
@@ -674,10 +677,15 @@ bool led_process_selector() {
 
     bool ready = false;
     // stop selection on stop boundary
+    bool stop_by_regex = false;
+    if (led_line_isinit(&led.line_read) && led.sel.type_stop == SEL_TYPE_REGEX) {
+        stop_by_regex = led_str_match(&led.line_read.lstr, led.sel.regex_stop);
+        if (stop_by_regex) led.report.match_found = true;
+    }
     if (!led_line_isinit(&led.line_read)
         || (led.sel.type_stop == SEL_TYPE_NONE && led.sel.type_start != SEL_TYPE_NONE && led.sel.shift == 0)
         || (led.sel.type_stop == SEL_TYPE_COUNT && led.sel.count >= led.sel.val_stop)
-        || (led.sel.type_stop == SEL_TYPE_REGEX && led_str_match(&led.line_read.lstr, led.sel.regex_stop))
+        || stop_by_regex
         ) {
         led.sel.inboundary = false;
         led.sel.count = 0;
@@ -686,11 +694,18 @@ bool led_process_selector() {
     if (led.sel.shift > 0) led.sel.shift--;
 
     // start selection on start boundary
+    bool start_by_regex = false;
+    if (led_line_isinit(&led.line_read) && led.sel.type_start == SEL_TYPE_REGEX) {
+        start_by_regex = led_str_match(&led.line_read.lstr, led.sel.regex_start);
+        if (start_by_regex) led.report.match_found = true;
+    }
     if (led_line_isinit(&led.line_read) && (
         led.sel.type_start == SEL_TYPE_NONE
         || (led.sel.type_start == SEL_TYPE_COUNT && led.sel.total_count == led.sel.val_start)
-        || (led.sel.type_start == SEL_TYPE_REGEX && led_str_match(&led.line_read.lstr, led.sel.regex_start))
+        || start_by_regex
         )) {
+        if (led.sel.type_start == SEL_TYPE_COUNT)
+            led.report.match_found = true;
         led.sel.inboundary = true;
         led.sel.shift = led.sel.val_start;
         led.sel.count = 0;
@@ -707,7 +722,8 @@ bool led_process_selector() {
     if (led.opt.pack_selected) {
         if (led_line_isselected(&led.line_read)) {
             led_debug("led_process_selector: pack: append to ready");
-            if (!(led.opt.filter_blank && led_str_isblank(&led.line_read.lstr))) {
+            bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
+            if (!(led.opt.filter_blank && blank)) {
                 if (led_line_isinit(&led.line_prep)) {
                     if (led_str_iscontent(&led.line_prep.lstr))
                         led_line_app_uchar(&led.line_prep, '\n');
@@ -715,6 +731,9 @@ bool led_process_selector() {
                 }
                 else
                     led_line_cpy(&led.line_prep, &led.line_read);
+            }
+            else {
+                led.report.change_done = true;
             }
             led_line_select(&led.line_prep, true);
             led_line_reset(&led.line_read);
@@ -725,21 +744,37 @@ bool led_process_selector() {
         }
         else {
             led_debug("led_process_selector: pack: no selection");
-            if (!(led.opt.filter_blank && led_str_isblank(&led.line_read.lstr)))
+            bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
+            if (!(led.opt.filter_blank && blank))
                 led_line_cpy(&led.line_prep, &led.line_read);
+            else
+                led.report.change_done = true;
             led_line_reset(&led.line_read);
             ready = true;
         }
     }
     else {
-        if (!(led.opt.filter_blank && led_str_isblank(&led.line_read.lstr)))
+        bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
+        if (!(led.opt.filter_blank && blank))
             led_line_cpy(&led.line_prep, &led.line_read);
+        else
+            led.report.change_done = true;
         led_line_reset(&led.line_read);
         ready = true;
     }
 
     led_debug("led_process_selector: line ready to process=%d", ready);
     return ready;
+}
+
+static bool led_line_content_changed(led_line_t* before, led_line_t* after) {
+    bool before_init = led_line_isinit(before);
+    bool after_init = led_line_isinit(after);
+    if (before_init != after_init) return true;
+    if (!before_init) return false;
+    if (before->lstr.len != after->lstr.len) return true;
+    if (before->lstr.len == 0) return false;
+    return memcmp(before->lstr.str, after->lstr.str, before->lstr.len) != 0;
 }
 
 void led_process_functions() {
@@ -755,6 +790,8 @@ void led_process_functions() {
                     led.report.line_match_count++;
                     led_debug("led_process_functions: call=%s", pfn_desc->long_name);
                     (pfn_desc->impl)(pfunc);
+                    if (led_line_content_changed(&led.line_prep, &led.line_write))
+                        led.report.change_done = true;
                     led_line_cpy(&led.line_prep, &led.line_write);
                     led_debug("led_process_functions: result=\n%s", led_str_str(&led.line_write.lstr));
                 }
@@ -797,14 +834,14 @@ int main(int argc, char* argv[]) {
     int wargc;
     wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
     if (wargv == NULL) {
-        return 1; // Error handling
+        return LED_ERR_INTERNAL; // Error handling
     }
 
     // Allocate new argv for UTF-8 strings
     char** new_argv = malloc((wargc + 1) * sizeof(char*));
     if (new_argv == NULL) {
         LocalFree(wargv);
-        return 1;
+        return LED_ERR_INTERNAL;
     }
 
     // Convert each wide-character argument to UTF-8
@@ -814,14 +851,14 @@ int main(int argc, char* argv[]) {
             for (int j = 0; j < i; j++) free(new_argv[j]);
             free(new_argv);
             LocalFree(wargv);
-            return 1;
+            return LED_ERR_INTERNAL;
         }
         new_argv[i] = malloc(len);
         if (new_argv[i] == NULL) {
             for (int j = 0; j < i; j++) free(new_argv[j]);
             free(new_argv);
             LocalFree(wargv);
-            return 1;
+            return LED_ERR_INTERNAL;
         }
         WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, new_argv[i], len, NULL, NULL);
     }
@@ -853,6 +890,13 @@ int main(int argc, char* argv[]) {
         }
     if (led.opt.report)
         led_report();
+    int exit_code = LED_SUCCESS;
+    if (!led.opt.help) {
+        if (led.opt.exit_mode == LED_EXIT_VAL)
+            exit_code = led.report.output_written ? LED_SUCCESS : LED_NO_RESULT;
+        else
+            exit_code = (led.report.match_found || led.report.change_done) ? LED_SUCCESS : LED_NO_RESULT;
+    }
     led_free();
 
 #ifdef _WIN32
@@ -864,5 +908,5 @@ int main(int argc, char* argv[]) {
     LocalFree(wargv);
 #endif
 
-    return 0;
+    return exit_code;
 }

@@ -40,10 +40,10 @@
 // LED error management
 //-----------------------------------------------
 #define LED_SUCCESS 0
-#define LED_ERR_ARG 1
-#define LED_ERR_PCRE 2
-#define LED_ERR_FILE 3
-#define LED_ERR_MAXLINE 4
+#define LED_NO_RESULT 1
+#define LED_ERR_ARG 2
+#define LED_ERR_PCRE 3
+#define LED_ERR_FILE 4
 #define LED_ERR_INTERNAL 5
 
 #define LED_MSG_MAX 0x1000
@@ -835,6 +835,9 @@ typedef struct {
         size_t file_in_count;
         size_t file_out_count;
         size_t file_match_count;
+        bool match_found;
+        bool change_done;
+        bool output_written;
     } report;
 
     // files

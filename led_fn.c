@@ -35,6 +35,8 @@ bool led_zn_pre_process(led_fn_t* pfunc) {
     if (pfunc->regex) {
         led.line_prep.zone_start = led.line_prep.zone_stop = led_str_len(&led.line_prep.lstr);
         rc = led_str_match_offset_selected(&led.line_prep.lstr, pfunc->regex, &led.line_prep.zone_start, &led.line_prep.zone_stop);
+        if (rc)
+            led.report.match_found = true;
         if (!led.opt.output_match)
             led_line_app_zn(&led.line_write, &led.line_prep.lstr, 0, led.line_prep.zone_start);
     }
@@ -71,6 +73,7 @@ void led_fn_impl_register(led_fn_t* pfunc) {
             size_t ir = pfunc->arg[0].uval;
             led_assert(ir < LED_REG_MAX, LED_ERR_ARG, "Register ID %lu exeed maximum register ID %d", ir, LED_REG_MAX-1);
             if( rc > 0) {
+                led.report.match_found = true;
                 int iv = (rc - 1) * 2;
                 led_debug("led_fn_impl_register: match_offset values %d %d", ovector[iv], ovector[iv+1]);
                 led_line_init(&led.line_reg[ir]);
@@ -80,14 +83,17 @@ void led_fn_impl_register(led_fn_t* pfunc) {
         }
         else {
             // usecase with unfixed register ID, catch all groups and distribute into registers, R0 is the global matching zone
-            led_foreach_int(rc)
-                if (foreach.i < LED_REG_MAX) {
-                    int iv = foreach.i * 2;
-                    led_debug("led_fn_impl_register: match_offset values %d %d", ovector[iv], ovector[iv+1]);
-                    led_line_init(&led.line_reg[foreach.i]);
-                    led_line_app_zn(&led.line_reg[foreach.i], &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
-                    led_debug("led_fn_impl_register: register value %d (%s)", foreach.i, led_str_str(&led.line_reg[foreach.i].lstr));
-                }
+            if (rc > 0) {
+                led.report.match_found = true;
+                led_foreach_int(rc)
+                    if (foreach.i < LED_REG_MAX) {
+                        int iv = foreach.i * 2;
+                        led_debug("led_fn_impl_register: match_offset values %d %d", ovector[iv], ovector[iv+1]);
+                        led_line_init(&led.line_reg[foreach.i]);
+                        led_line_app_zn(&led.line_reg[foreach.i], &led.line_prep.lstr, ovector[iv], ovector[iv+1]);
+                        led_debug("led_fn_impl_register: register value %d (%s)", foreach.i, led_str_str(&led.line_reg[foreach.i].lstr));
+                    }
+            }
         }
         pcre2_match_data_free(match_data);
     }
@@ -106,7 +112,8 @@ void led_fn_impl_register_recall(led_fn_t* pfunc) {
     if (led_line_isinit(&led.line_reg[ir])) {
         if (pfunc->regex) {
             led.line_reg[ir].zone_start = led.line_reg[ir].zone_stop = led_str_len(&led.line_reg[ir].lstr);
-            led_str_match_offset_selected(&led.line_reg[ir].lstr, pfunc->regex, &led.line_reg[ir].zone_start, &led.line_reg[ir].zone_stop);
+            if (led_str_match_offset_selected(&led.line_reg[ir].lstr, pfunc->regex, &led.line_reg[ir].zone_start, &led.line_reg[ir].zone_stop))
+                led.report.match_found = true;
         }
         else {
             led.line_reg[ir].zone_start = 0;
@@ -152,9 +159,10 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* so
 
     led_line_init(soutput);
     led_debug("led_fn_helper_substitute: Substitute input line (len=%lu) to sreplace (len=%lu)", led_str_len(sinput), led_str_len(&sreplace->lstr));
+    int rc;
     for (;;) {
         PCRE2_SIZE len = soutput->cap;
-        int rc = pcre2_substitute(
+        rc = pcre2_substitute(
             regex,
             (PCRE2_UCHAR*)led_str_str(sinput),
             led_str_len(sinput),
@@ -177,6 +185,8 @@ void led_fn_helper_substitute(led_fn_t* pfunc, led_str_t* sinput, led_line_t* so
         soutput->buf[len] = '\0';
         break;
     }
+    if (rc > 0)
+        led.report.match_found = true;
 }
 
 void led_fn_impl_substitute(led_fn_t* pfunc) {

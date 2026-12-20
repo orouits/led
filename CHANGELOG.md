@@ -1,13 +1,13 @@
 # CHANGELOG
 
-## Release NEXT
-
+**assisted by AI**
 - ADD dynamic line memory management to resolve size limits.
 - ADD exit code modes improvement and `-x` option implementation
 - ADD selector stop condition shift (`+N`).
 - CHANGE selector numeric stop condition is an absolute line number; use `>N` for a selected line count.
 - CHANGE substitute options `s/m/x/i/U` set regex compile flags; packed mode no longer implies `PCRE2_DOTALL`.
 - FIX few string operation bugs
+- ADD key_value (`kv`) function to extract values by key from key/value records
 
 ## Release 1.0.4
 

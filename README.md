@@ -352,6 +352,32 @@ revert the char order of the line
 - sep: separator chars
 - count: not yet implemented; intended to extract `count` fields starting at field N, separated by a space (count = 1 by default)
 
+### Key/value function
+
+Extract values of key/value entries from the matching zone.
+
+`kv|key_value/[regex]/<key>,<key>[/<sep>]`
+
+- keys: comma-separated list of keys to extract, in the requested order
+- sep: key/value separator string, `=` by default
+- a key matches at the start of a line (or of the matching zone); its value runs until the end of that line
+- the first matching entry is used for each key; missing keys are skipped
+- multiple values are output one per line
+- use packed mode `-p` to search a whole multi-line block, such as a git credential record
+
+Examples:
+
+```sh
+# password value from a single key/value line
+./led 'kv//password'
+
+# username and password from a packed multi-line record (separate output lines)
+git credential fill | ./led -p 'kv//username,password/='
+
+# custom key/value separator
+./led -p 'kv//user,role/: '
+```
+
 ### Base64 encoding functions
 
  encode/decode lines.

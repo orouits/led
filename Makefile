@@ -16,7 +16,7 @@ APP			= led
 APPTEST 	= $(APP)_utest
 ARCNAME		= $(APP)-linux-amd64.tgz
 LIBS        = -lpcre2-8 -lb64
-VERSION     = 1.0.4
+VERSION     = 1.1.0
 INSTALLDIR  = /usr/local/bin/
 
 ####### Build rules
@@ -73,6 +73,9 @@ $(ARCNAME): all
 
 release: $(ARCNAME) VERSION
 	git pull
+	@if ! ./$(APP) '^## Release $(VERSION)$$' -f CHANGELOG.md >/dev/null; then \
+		./$(APP) -p 's/\A# CHANGELOG\n+/# CHANGELOG\n\n## Release $(VERSION)\n\n/e' -F -f CHANGELOG.md >/dev/null; \
+	fi
 	git add * || true
 	git commit -a -m "prepare release $(VERSION)" || true
 	git tag -a -f $(VERSION) -m "release $(VERSION)"
@@ -81,4 +84,10 @@ release: $(ARCNAME) VERSION
 	git push --tags
 
 publish: clean release
-	#not implemented
+	@command -v gh >/dev/null 2>&1 || { echo "ERROR: gh not found"; exit 1; }
+	@set -e; \
+	notes=$$(mktemp); \
+	trap 'rm -f "$$notes"' EXIT; \
+	./$(APP) '^## Release $(VERSION)$$' +1 '^## Release ' -f CHANGELOG.md > "$$notes" || true; \
+	test -s "$$notes" || { echo "ERROR: no CHANGELOG.md block for version $(VERSION)"; exit 1; }; \
+	gh release create "$(VERSION)" "$(ARCNAME)" --title "$(VERSION)" --notes-file "$$notes" --verify-tag

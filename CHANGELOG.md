@@ -1,5 +1,7 @@
 # CHANGELOG
 
+## Release 1.1.1
+
 - Add man page from README.md
 - Improve comments
 - FIX key_value (`kv`) uses blank separator by default and ignores spaces/tabs around key and separator

@@ -232,11 +232,34 @@ PCRE2 library substitution feature is used (see https://www.pcre.org/current/doc
 
 The `s`, `m`, `x`, `i`, `U` options are applied when the regex is compiled; they cannot be changed by `pcre2_substitute()`. Inline PCRE2 modifiers such as `(?s)` or `(?sm)` work too. Without a regex, the default `^.*$` only matches the whole input when DOTALL is enabled (`s` option or `(?s)`).
 
+Examples:
+
+```sh
+# replace the first occurrence
+printf 'foo bar foo\n' | ./led 's/foo/baz/'
+
+# replace all occurrences, case-insensitively
+printf 'Foo foo\n' | ./led 's/foo/bar/gi'
+
+# use a capture group and packed multi-line input
+printf 'BEGIN\nvalue=42\nEND\n' | ./led -p 's/(?s)^BEGIN\nvalue=(\d+)\nEND$/value=$1/'
+```
+
 ### Delete function
 
 Delete line
 
 `d|delete/`
+
+Examples:
+
+```sh
+# delete lines that start with a comment marker
+printf 'keep\n# remove\nkeep 2\n' | ./led 'd/#.*/'
+
+# delete only the matching text and trailing space
+printf 'aa old bb\n' | ./led 'd/old /'
+```
 
 ### Insert function
 
@@ -247,6 +270,16 @@ Insert replaced line(s)
 - replace: the replaced string to insert before line
 - N: number of line inserted, default 1
 
+Examples:
+
+```sh
+# insert one header line before every line
+printf 'a\nb\n' | ./led 'i//<item>'
+
+# insert two separator lines before every line
+printf 'a\n' | ./led 'i//--/2'
+```
+
 ### Append function
 
 Append replaced line(s)
@@ -256,6 +289,16 @@ Append replaced line(s)
 - replace: the replaced string to append after line
 - N: number of line appended, default 1
 
+Examples:
+
+```sh
+# append one footer line after every line
+printf 'a\nb\n' | ./led 'a//--'
+
+# append two footer lines after every line
+printf 'a\n' | ./led 'a//--/2'
+```
+
 ### Join function
 
  Join lines.
@@ -263,11 +306,25 @@ Append replaced line(s)
 
 `j|join/`
 
+Examples:
+
+```sh
+# pack lines, then remove all embedded newlines
+printf 'one\ntwo\nthree\n' | ./led -p 'j/'
+```
+
 ### Delete blank function
 
  Delete blank lines.
 
 `db|delete_blank/`
+
+Examples:
+
+```sh
+# remove empty, space-only, and tab-only lines
+printf 'a\n\n  \n\t\nb\n' | ./led 'db/'
+```
 
 ### Translate function
 
@@ -277,6 +334,16 @@ Translate characters string of a matching regex.
 
 - src_chars: a sequence of source characters to be replaced by dest characters
 - dst_chars: a sequence of dest characters
+
+Examples:
+
+```sh
+# map characters in the whole line: e -> i, l -> p
+printf 'hello\n' | ./led 'tr//el/ip/'
+
+# map characters inside a matching zone only
+printf 'abc123\n' | ./led 'tr/[a-z]+/abc/XYZ/'
+```
 
 ### Case functions
 
@@ -292,6 +359,25 @@ Convert to various case
 
 `cs|case_snake/[regex]`
 
+Examples:
+
+```sh
+# lowercase the whole line
+printf 'Hello WORLD\n' | ./led 'cl/'
+
+# uppercase the whole line
+printf 'Hello world\n' | ./led 'cu/'
+
+# capitalize the first character and lowercase the rest
+printf 'hELLO\n' | ./led 'cf/'
+
+# convert space-separated words to camel case
+printf 'hello world\n' | ./led 'cc/'
+
+# convert space-separated words to snake case
+printf 'Hello World\n' | ./led 'cs/'
+```
+
 ### Quote functions
 
 Quote and unquote if needed.
@@ -304,6 +390,18 @@ Quote and unquote if needed.
 
 `qtr|quote_remove/[regex]`
 
+Examples:
+
+```sh
+# surround with single, double, or backtick quotes
+printf 'hello world\n' | ./led 'qt/'
+printf 'hello world\n' | ./led 'qtd/'
+printf 'hello world\n' | ./led 'qtb/'
+
+# remove matching outer quotes
+printf '"quoted"\n' | ./led 'qtr/'
+```
+
 ### Trim functions
 
 `tm|trim/[regex]`
@@ -311,6 +409,19 @@ Quote and unquote if needed.
 `tml|trim_left/[regex]`
 
 `tmr|trim_right/[regex]`
+
+Examples:
+
+```sh
+# trim spaces on both sides
+printf '  hello  \n' | ./led 'tm/'
+
+# trim leading spaces only
+printf '  hello  \n' | ./led 'tml/'
+
+# trim trailing spaces only
+printf '  hello  \n' | ./led 'tmr/'
+```
 
 ### Split functions
 
@@ -330,11 +441,37 @@ split line with space and comma separators
 
 `spm|split_mixed/[regex]`
 
+Examples:
+
+```sh
+# split on colon characters
+printf 'a:b:c\n' | ./led 'sp//:/'
+
+# split on commas or semicolons
+printf 'a,b;c\n' | ./led 'spc/'
+
+# split on spaces, tabs, or newlines
+printf 'a b\tc\n' | ./led 'sps/'
+
+# split on commas, semicolons, or whitespace
+printf 'a,b c\n' | ./led 'spm/'
+```
+
 ### Revert function
 
 revert the char order of the line
 
 `rv|revert/[regex]`
+
+Examples:
+
+```sh
+# reverse characters in the whole line
+printf 'abc123\n' | ./led 'rv/'
+
+# reverse only a matching zone
+printf 'abc123\n' | ./led 'rv/[0-9]+/'
+```
 
 ### Field functions
 
@@ -351,6 +488,22 @@ revert the char order of the line
 - N: field offset (zero-based; 0 is the first field); if omitted, 0 is used.
 - sep: separator chars
 - count: not yet implemented; intended to extract `count` fields starting at field N, separated by a space (count = 1 by default)
+
+Examples:
+
+```sh
+# extract the third colon-separated field (zero-based index 2)
+printf 'alice:30:paris\n' | ./led 'fld//2/:/'
+
+# extract the second comma/semicolon-separated field
+printf 'red,green;blue\n' | ./led 'flc//1/'
+
+# extract the second whitespace-separated field
+printf 'one  two   three\n' | ./led 'fls//1/'
+
+# extract the second comma/space-separated field
+printf 'one, two three\n' | ./led 'flm//1/'
+```
 
 ### Key/value function
 
@@ -391,11 +544,31 @@ git credential fill | ./led -p 'kv//username,password/='
 
 `b64d|base64_decode/[regex]`
 
+Examples:
+
+```sh
+# encode a line
+printf 'hello\n' | ./led 'b64e/'
+
+# decode a line
+printf 'aGVsbG8=\n' | ./led 'b64d/'
+
+# encode a packed multi-line block as one base64 string
+printf 'hello\nworld\n' | ./led -p 'b64e/'
+```
+
 ### Url encoding function
 
  URL encode line or part of line.
 
 `urle|url_encode/[regex]`
+
+Examples:
+
+```sh
+# percent-encode spaces, slashes, and UTF-8 bytes
+printf 'hello world/é\n' | ./led 'urle/'
+```
 
 ### Shell escaping functions
 
@@ -404,6 +577,16 @@ git credential fill | ./led -p 'kv//username,password/='
 `she|shell_escape/[regex]`
 
 `shu|shell_unescape/[regex]`
+
+Examples:
+
+```sh
+# escape spaces and shell metacharacters
+printf '%s\n' 'a b$c' | ./led 'she/'
+
+# restore one escaped character
+printf '%s\n' 'a\ b' | ./led 'shu/'
+```
 
 ### Path functions
 
@@ -415,6 +598,19 @@ Modify path in a line.
 
 `bn|basename/[regex]`
 
+Examples:
+
+```sh
+# canonicalize an existing path
+printf '/tmp/../tmp\n' | ./led 'rp/'
+
+# extract the directory part
+printf '/home/user/docs/file.txt\n' | ./led 'dn/'
+
+# extract the file name part
+printf '/home/user/docs/file.txt\n' | ./led 'bn/'
+```
+
 ### File name functions
 
 Modify file name in a line, path prefix is not modified.
@@ -423,11 +619,25 @@ Modify file name in a line, path prefix is not modified.
 
 `fnu|fname_upper/[regex]`
 
-`fnf|fname_first/[regex]`
-
 `fnc|fname_camel/[regex]`
 
 `fns|fname_snake/[regex]`
+
+Examples:
+
+```sh
+# lowercase and simplify the filename part
+printf '/home/user/My File.TXT\n' | ./led 'fnl/'
+
+# uppercase and simplify the filename part
+printf '/home/user/My File.TXT\n' | ./led 'fnu/'
+
+# convert the filename part to camel case
+printf '/home/user/my file-name.txt\n' | ./led 'fnc/'
+
+# convert the filename part to snake case
+printf '/home/user/My File-Name.TXT\n' | ./led 'fns/'
+```
 
 ### Randomize functions
 
@@ -443,6 +653,25 @@ Generate randomized characters
 
 `rzm|randomize_mixed/[regex]`
 
+Examples:
+
+```sh
+# randomize digits
+printf '12345\n' | ./led 'rzn/'
+
+# randomize ASCII letters
+printf 'abcde\n' | ./led 'rza/'
+
+# randomize alphanumeric characters
+printf 'abc123\n' | ./led 'rzan/'
+
+# randomize uppercase hexadecimal digits
+printf 'abcdef\n' | ./led 'rzh/'
+
+# randomize using mixed symbols and alphanumerics
+printf 'abc123\n' | ./led 'rzm/'
+```
+
 ### Generate chars function
 
 Generate randomized characters
@@ -451,6 +680,16 @@ Generate randomized characters
 
 - char: the character to repeat
 - N: repeated char count; if omitted or 0, generate one char for each character of the matching zone
+
+Examples:
+
+```sh
+# repeat '*' for each character in the line
+printf 'abc\n' | ./led 'gen//*'
+
+# generate a fixed five-character string
+printf 'abc\n' | ./led 'gen//*/5'
+```
 
 ### Range function
 
@@ -465,6 +704,22 @@ Extract all characters in the line except for the range given
 - N: start offset (zero-based; if N is negative, it is relative to the end of line)
 - C: character count; if omitted, select until the end of line
 
+Examples:
+
+```sh
+# keep three characters starting at offset 2
+printf 'abcdef\n' | ./led 'rn//2/3'
+
+# keep two characters starting three from the end
+printf 'abcdef\n' | ./led 'rn//-3/2'
+
+# remove three characters starting at offset 2
+printf 'abcdef\n' | ./led 'rnu//2/3'
+
+# remove two characters starting three from the end
+printf 'abcdef\n' | ./led 'rnu//-3/2'
+```
+
 ### Register functions
 
 Registering line or part of line into one or more temporary registers (0 to 9)
@@ -477,13 +732,29 @@ A register can be used in a substitute replace string with `$R` or `$R<N>` notat
 
 `r/` => all the line into R0
 
-`r/=(\w+)/` => first captured group of line into R0
+`r/=(\w+)/` => all the matching zone into R0, first captured group into R1
 
 `r/=(\w+)/2` => first captured group of line into R2
 
 `r//1` => all the line into R1
 
 `r/(\w+),(\w+)/` => all the matching zone into R0, first capture into R1, second capture into R2
+
+Examples:
+
+```sh
+# store the whole line in R0
+printf 'hello\n' | ./led 'r/'
+
+# store the whole line in R1
+printf 'hello\n' | ./led 'r//1'
+
+# store the last captured group in R2 and substitute it
+printf 'user=alice\n' | ./led 'r/=(\w+)/2' 's//hello $R2/'
+
+# store the whole match in R0 and capture groups in R1, R2, ...
+printf 'user=alice\n' | ./led 'r/=(\w+)/' 's//$R0:$R1/'
+```
 
 Copy a register value (or part of the value) to line
 
@@ -497,6 +768,16 @@ Copy a register value (or part of the value) to line
 `rr//1` => R1 copied to the current line
 
 `rr/=(\w+)/1` => first captured group of R1 copied to the current line
+
+Examples:
+
+```sh
+# recall R1 to the current line
+printf 'user=alice\n' | ./led 'r/=(\w+)/1' 'rr//1'
+
+# capture only the value part of R1
+printf 'user=alice\n' | ./led 'r//1' 'rr/=(.+)/1'
+```
 
 ## OPTIONS
 

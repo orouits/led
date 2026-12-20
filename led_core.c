@@ -125,6 +125,63 @@ bool led_line_read(led_line_t* pline, FILE* file) {
     return true;
 }
 
+// append a byte range from a string view to a line, growing as needed
+// handles self-overlapping source buffers with memmove to remain alias-safe
+led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_t start, size_t stop) {
+    if (!led_line_isinit(pline))
+        led_line_init(pline);
+    if (lstr_src == NULL || lstr_src->str == NULL)
+        return pline;
+    if (stop > lstr_src->len)
+        stop = lstr_src->len;
+    if (start >= stop)
+        return pline;
+    size_t count = stop - start;
+    led_assert(count <= SIZE_MAX - pline->lstr.len - 1, LED_ERR_INTERNAL, "Line size overflow");
+
+    uintptr_t src_start = (uintptr_t)(lstr_src->str + start);
+    uintptr_t buf_start = (uintptr_t)pline->buf;
+    uintptr_t buf_end = buf_start + pline->cap;
+    bool alias = (buf_start != 0 && src_start >= buf_start && src_start < buf_end);
+    size_t offset = alias ? (size_t)(src_start - buf_start) : 0;
+
+    led_line_ensure(pline, pline->lstr.len + count + 1);
+    char* dst = pline->buf + pline->lstr.len;
+    if (alias)
+        memmove(dst, pline->buf + offset, count);
+    else
+        memcpy(dst, lstr_src->str + start, count);
+    pline->lstr.str = pline->buf;
+    pline->lstr.len += count;
+    pline->lstr.size = pline->cap;
+    pline->buf[pline->lstr.len] = '\0';
+    return pline;
+}
+
+// copy another line's content, zones, and selection into a line
+// resets destination zones to the full copied line
+led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
+    if (pline == pline_src)
+        return pline;
+    if (!led_str_isinit(&pline_src->lstr)) {
+        led_line_reset(pline);
+        pline->selected = pline_src->selected;
+        return pline;
+    }
+    size_t len = pline_src->lstr.len;
+    led_assert(len <= SIZE_MAX - 1, LED_ERR_INTERNAL, "Line size overflow");
+    led_line_ensure(pline, len + 1);
+    memcpy(pline->buf, pline_src->lstr.str, len);
+    pline->buf[len] = '\0';
+    pline->lstr.str = pline->buf;
+    pline->lstr.len = len;
+    pline->lstr.size = pline->cap;
+    pline->selected = pline_src->selected;
+    pline->zone_start = 0;
+    pline->zone_stop = len;
+    return pline;
+}
+
 // free all runtime line buffers held by the global led state
 void led_line_free_all() {
     led_line_free(&led.line_read);

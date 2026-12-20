@@ -714,6 +714,8 @@ led_line_t* led_line_resize(led_line_t* pline, size_t size);
 led_line_t* led_line_ensure(led_line_t* pline, size_t needed);
 bool led_line_read(led_line_t* pline, FILE* file);
 void led_line_free_all();
+led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_t start, size_t stop);
+led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src);
 
 // clear line content, zones, and selection while keeping allocated storage
 inline led_line_t* led_line_reset(led_line_t* pline) {
@@ -762,39 +764,6 @@ inline bool led_line_isselected(led_line_t* pline) {
     return pline->selected;
 }
 
-// append a byte range from a string view to a line, growing as needed
-// handles self-overlapping source buffers with memmove to remain alias-safe
-inline led_line_t* led_line_app_zn(led_line_t* pline, led_str_t* lstr_src, size_t start, size_t stop) {
-    if (!led_line_isinit(pline))
-        led_line_init(pline);
-    if (lstr_src == NULL || lstr_src->str == NULL)
-        return pline;
-    if (stop > lstr_src->len)
-        stop = lstr_src->len;
-    if (start >= stop)
-        return pline;
-    size_t count = stop - start;
-    led_assert(count <= SIZE_MAX - pline->lstr.len - 1, LED_ERR_INTERNAL, "Line size overflow");
-
-    uintptr_t src_start = (uintptr_t)(lstr_src->str + start);
-    uintptr_t buf_start = (uintptr_t)pline->buf;
-    uintptr_t buf_end = buf_start + pline->cap;
-    bool alias = (buf_start != 0 && src_start >= buf_start && src_start < buf_end);
-    size_t offset = alias ? (size_t)(src_start - buf_start) : 0;
-
-    led_line_ensure(pline, pline->lstr.len + count + 1);
-    char* dst = pline->buf + pline->lstr.len;
-    if (alias)
-        memmove(dst, pline->buf + offset, count);
-    else
-        memcpy(dst, lstr_src->str + start, count);
-    pline->lstr.str = pline->buf;
-    pline->lstr.len += count;
-    pline->lstr.size = pline->cap;
-    pline->buf[pline->lstr.len] = '\0';
-    return pline;
-}
-
 // append another line's content to a line
 inline led_line_t* led_line_app(led_line_t* pline, led_line_t* pline_src) {
     return led_line_app_zn(pline, &pline_src->lstr, 0, pline_src->lstr.len);
@@ -820,30 +789,6 @@ inline led_line_t* led_line_app_uchar(led_line_t* pline, led_uchar_t uc) {
     src.len = uc_size;
     src.size = sizeof ucbuf;
     return led_line_app_zn(pline, &src, 0, uc_size);
-}
-
-// copy another line's content, zones, and selection into a line
-// resets destination zones to the full copied line
-inline led_line_t* led_line_cpy(led_line_t* pline, led_line_t* pline_src) {
-    if (pline == pline_src)
-        return pline;
-    if (!led_str_isinit(&pline_src->lstr)) {
-        led_line_reset(pline);
-        pline->selected = pline_src->selected;
-        return pline;
-    }
-    size_t len = pline_src->lstr.len;
-    led_assert(len <= SIZE_MAX - 1, LED_ERR_INTERNAL, "Line size overflow");
-    led_line_ensure(pline, len + 1);
-    memcpy(pline->buf, pline_src->lstr.str, len);
-    pline->buf[len] = '\0';
-    pline->lstr.str = pline->buf;
-    pline->lstr.len = len;
-    pline->lstr.size = pline->cap;
-    pline->selected = pline_src->selected;
-    pline->zone_start = 0;
-    pline->zone_stop = len;
-    return pline;
 }
 
 // append the selected zone of another line to a line

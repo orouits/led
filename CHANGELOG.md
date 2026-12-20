@@ -1,5 +1,7 @@
 # CHANGELOG
 
+- Add man page from README.md
+
 ## Release 1.1.0
 
 *(assisted by AI)*

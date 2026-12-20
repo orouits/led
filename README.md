@@ -870,7 +870,7 @@ Global current status is unstable.
 
 ## FUTURE PLANS
 
-- Add man pages.
 - Add hash and encryption functions
 - Add negative shift on line selection
+- Provide a debian package
 - re-write **led** in Rust !

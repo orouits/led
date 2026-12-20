@@ -540,6 +540,7 @@ extern pcre2_code* LED_REGEX_ALL_LINE;
 extern pcre2_code* LED_REGEX_BLANK_LINE;
 extern pcre2_code* LED_REGEX_INTEGER;
 extern pcre2_code* LED_REGEX_PLUS_INTEGER;
+extern pcre2_code* LED_REGEX_GT_INTEGER;
 extern pcre2_code* LED_REGEX_REGISTER;
 extern pcre2_code* LED_REGEX_FUNC;
 extern pcre2_code* LED_REGEX_FUNC2;
@@ -577,7 +578,8 @@ inline bool led_str_isblank(led_str_t* lstr) {
 
 #define SEL_TYPE_NONE 0
 #define SEL_TYPE_REGEX 1
-#define SEL_TYPE_COUNT 2
+#define SEL_TYPE_LINE 2
+#define SEL_TYPE_COUNT 3
 #define SEL_COUNT 2
 
 #define LED_EXIT_STD 0
@@ -811,16 +813,19 @@ typedef struct {
     // selector
     struct {
         int type_start;
-        pcre2_code* regex_start;
-        size_t val_start;
+        pcre2_code* start_regex;
+        size_t start_line;
+        size_t start_regex_shift;
 
         int type_stop;
-        pcre2_code* regex_stop;
-        size_t val_stop;
+        pcre2_code* stop_regex;
+        size_t stop_line;
+        size_t stop_regex_shift;
 
         size_t total_count;
         size_t count;
-        size_t shift;
+        size_t start_shift;
+        size_t stop_shift;
         bool selected;
         bool inboundary;
     } sel;

@@ -118,8 +118,9 @@ include guard).
 - Pipeline: `read -> select/pack -> functions -> write`, one input file at a
   time. Main state lives in `line_read`, `line_prep`, and `line_write`.
 - Selector: optional start (regex or line number, optional `+shift`) and stop
-  (regex or line count, optional `+shift`). Start opens a selected block; stop
-  closes it before the matching line. See `led_process_selector()`.
+  (regex, absolute line number, or `>count` selected lines, optional `+shift`
+  after a stop regex). Start opens a selected block; stop closes it before the
+  matching line or line number. See `led_process_selector()`.
 - Processor: 1-16 functions applied in order, syntax
   `name/[regex][/arg...]` or `name:[regex][:arg...]` (colon allows `/` as data).
   `arg0` is the zone regex; empty `arg0` means the whole line.

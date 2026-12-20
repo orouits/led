@@ -204,6 +204,52 @@ if [[ $TEST == 19 || $TEST == all ]]; then
     echo "standard exit code mode OK"
 fi
 
+if [[ $TEST == 20 || $TEST == all ]]; then
+    echo -e "\ntest 20:"
+    cat - > $TEST_DIR/files_in/selector.txt<<EOT
+BEGIN
+a
+STOP
+b
+c
+END
+EOT
+    $SCRIPT_DIR/led 'BEGIN' 'STOP' -f $TEST_DIR/files_in/selector.txt > $TEST_DIR/files_out/sel_stop.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_stop.txt)" = $'BEGIN\na' || exit 1
+    $SCRIPT_DIR/led 'BEGIN' 'STOP' +1 -f $TEST_DIR/files_in/selector.txt > $TEST_DIR/files_out/sel_stop1.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_stop1.txt)" = $'BEGIN\na\nSTOP' || exit 1
+    $SCRIPT_DIR/led 'BEGIN' 'STOP' +2 -f $TEST_DIR/files_in/selector.txt > $TEST_DIR/files_out/sel_stop2.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_stop2.txt)" = $'BEGIN\na\nSTOP\nb' || exit 1
+    $SCRIPT_DIR/led 'BEGIN' +1 'STOP' +1 -f $TEST_DIR/files_in/selector.txt > $TEST_DIR/files_out/sel_both.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_both.txt)" = $'a\nSTOP' || exit 1
+    echo "selector stop shift OK"
+fi
+
+if [[ $TEST == 21 || $TEST == all ]]; then
+    echo -e "\ntest 21:"
+    cat - > $TEST_DIR/files_in/selector_lines.txt<<EOT
+l1
+l2
+l3
+l4
+l5
+l6
+EOT
+    $SCRIPT_DIR/led 2 -f $TEST_DIR/files_in/selector_lines.txt > $TEST_DIR/files_out/sel_line.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_line.txt)" = "l2" || exit 1
+    $SCRIPT_DIR/led 2 4 -f $TEST_DIR/files_in/selector_lines.txt > $TEST_DIR/files_out/sel_line_stop.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_line_stop.txt)" = $'l2\nl3' || exit 1
+    $SCRIPT_DIR/led 2 '>3' -f $TEST_DIR/files_in/selector_lines.txt > $TEST_DIR/files_out/sel_count_stop.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_count_stop.txt)" = $'l2\nl3\nl4' || exit 1
+    $SCRIPT_DIR/led 'l2' 5 -f $TEST_DIR/files_in/selector_lines.txt > $TEST_DIR/files_out/sel_regex_line_stop.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_regex_line_stop.txt)" = $'l2\nl3\nl4' || exit 1
+    $SCRIPT_DIR/led 'l2' '>3' -f $TEST_DIR/files_in/selector_lines.txt > $TEST_DIR/files_out/sel_regex_count_stop.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_regex_count_stop.txt)" = $'l2\nl3\nl4' || exit 1
+    printf 'a\nb\n' | $SCRIPT_DIR/led 'a' +1 -p > $TEST_DIR/files_out/sel_pack_eof.txt || exit 1
+    test "$(cat $TEST_DIR/files_out/sel_pack_eof.txt)" = "b" || exit 1
+    echo "selector line/count OK"
+fi
+
 echo -e "\nfiles:"
 ls -1 $TEST_DIR/files_in/*
 ls -1 $TEST_DIR/files_out/*

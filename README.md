@@ -109,16 +109,18 @@ but PCRE2 regex engine is used.
 
 #### Selector syntax:
 
-`led [regex_start|line_number [+shift]] [regex_stop|line_count]`
+`led [start_regex|start_line] [+start_regex_shift] [stop_regex|stop_line|>stop_count] [+stop_regex_shift]`
 
 Start selection condition
-- the input line matches regex_start or the line number matches line_number
-- an optional shift of positive count of lines after the matching line (to be used with regex_start)
+- the input line matches start_regex or the line number matches start_line
+- an optional shift `+N` after `start_regex` (start_regex_shift) of positive count of lines after the matching line (only valid with a regex start)
 
 Stop selection condition
-- the input line matches regex_stop or the line count from current selection starting point
-- a shift on the stop condition is not implemented yet
-- the matching line is not included into the last selected block of lines.
+- the input line matches stop_regex, or the line number matches stop_line, or the selected line count reaches `>stop_count`
+- stop_regex and stop_line stop before the matching line; `>stop_count` counts the lines selected in the current block (the first selected line is included)
+- `>stop_count` is only valid as a stop condition
+- an optional shift `+N` after `stop_regex` (stop_regex_shift) delays stopping by N lines: the stop matching line is included when N >= 1 (followed by N-1 lines), and selection closes before line stop+N
+- without shift, the matching line is not included into the last selected block of lines.
 
 If start and stop conditions are defined it is possible to select several block of lines in the current text. Each time the start condition is met a new block of lines is selected until the stop condition is met. If the stop selection condition is not defined, only the lines matching the start condition are selected.
 
@@ -128,8 +130,8 @@ If start and stop conditions are defined it is possible to select several block 
 # output the first line only
 cat file.txt | led 1
 
-# output the block of lines from line 10 and 3 next ones (including line 10)
-cat file.txt | led 10 3
+# output the block of 3 lines from line 10 (including line 10)
+cat file.txt | led 10 >3
 
 # output all lines containing abc (regex)
 cat file.txt | led abc
@@ -137,8 +139,11 @@ cat file.txt | led abc
 # for each line containing `abc` output the block of lines until it contains `def` (not included)
 cat file.txt | led abc def
 
-# for each line containing `abc` output the block of 5 next ones
-cat file.txt | led abc 5
+# for each line containing `abc` output the block of lines until line 20 (not included)
+cat file.txt | led abc 20
+
+# for each line containing `abc` output the block of 5 lines (including the matching line)
+cat file.txt | led abc >5
 
 # output the block of lines from line 4 to a line containing `def` (not included)
 cat file.txt | led 4 def
@@ -147,14 +152,19 @@ cat file.txt | led 4 def
 cat file.txt | led abc +2
 
 # output the block from 1 line after lines containing `abc` to a line containing `def` (not included)
-# (stop condition shift is not implemented yet)
 cat file.txt | led abc +1 def
 
+# output the block from lines containing `abc` to a line containing `def` (included)
+cat file.txt | led abc def +1
+
+# output the block from lines containing `abc` to `def` plus 1 next line (included)
+cat file.txt | led abc def +2
+
 # the block of contiguous selected lines will be processed 1 per 1 (default)
-cat file.txt | led abc 10 <processor>
+cat file.txt | led abc >10 <processor>
 
 # the block of contiguous selected lines will be packed and processed all together (multi-line processing)
-cat file.txt | led abc 10 <processor> -p
+cat file.txt | led abc >10 <processor> -p
 
 ```
 

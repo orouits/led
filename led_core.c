@@ -144,13 +144,13 @@ void led_free() {
         led.file_out.file = NULL;
         led_str_empty(&led.file_out.name);
     }
-    if (led.sel.regex_start != NULL) {
-        pcre2_code_free(led.sel.regex_start);
-        led.sel.regex_start = NULL;
+    if (led.sel.start_regex != NULL) {
+        pcre2_code_free(led.sel.start_regex);
+        led.sel.start_regex = NULL;
     }
-    if (led.sel.regex_stop != NULL) {
-        pcre2_code_free(led.sel.regex_stop);
-        led.sel.regex_stop = NULL;
+    if (led.sel.stop_regex != NULL) {
+        pcre2_code_free(led.sel.stop_regex);
+        led.sel.stop_regex = NULL;
     }
     led_foreach_pval(led.func_list) {
         // do not free STD regex here.
@@ -205,6 +205,7 @@ pcre2_code* LED_REGEX_ALL_LINE;
 pcre2_code* LED_REGEX_BLANK_LINE;
 pcre2_code* LED_REGEX_INTEGER;
 pcre2_code* LED_REGEX_PLUS_INTEGER;
+pcre2_code* LED_REGEX_GT_INTEGER;
 pcre2_code* LED_REGEX_REGISTER;
 pcre2_code* LED_REGEX_FUNC;
 pcre2_code* LED_REGEX_FUNC2;
@@ -215,6 +216,7 @@ void led_regex_init() {
     LED_REGEX_BLANK_LINE = led_regex_compile("^[ \t]*$",0);
     LED_REGEX_INTEGER = led_regex_compile("^[0-9]+$",0);
     LED_REGEX_PLUS_INTEGER = led_regex_compile("^\\+[0-9]+$",0);
+    LED_REGEX_GT_INTEGER = led_regex_compile("^>[0-9]+$",0);
     LED_REGEX_REGISTER = led_regex_compile("\\$R[0-9]?",0);
     LED_REGEX_FUNC = led_regex_compile("^[a-z0-9_]+/",0);
     LED_REGEX_FUNC2 = led_regex_compile("^[a-z0-9_]+:",0);
@@ -226,6 +228,7 @@ void led_regex_free() {
     if (LED_REGEX_BLANK_LINE != NULL) { pcre2_code_free(LED_REGEX_BLANK_LINE); LED_REGEX_BLANK_LINE = NULL; }
     if (LED_REGEX_INTEGER != NULL) { pcre2_code_free(LED_REGEX_INTEGER); LED_REGEX_INTEGER = NULL; }
     if (LED_REGEX_PLUS_INTEGER != NULL) { pcre2_code_free(LED_REGEX_PLUS_INTEGER); LED_REGEX_PLUS_INTEGER = NULL; }
+    if (LED_REGEX_GT_INTEGER != NULL) { pcre2_code_free(LED_REGEX_GT_INTEGER); LED_REGEX_GT_INTEGER = NULL; }
     if (LED_REGEX_REGISTER != NULL) { pcre2_code_free(LED_REGEX_REGISTER); LED_REGEX_REGISTER = NULL; }
     if (LED_REGEX_FUNC != NULL) { pcre2_code_free(LED_REGEX_FUNC); LED_REGEX_FUNC = NULL; }
     if (LED_REGEX_FUNC2 != NULL) { pcre2_code_free(LED_REGEX_FUNC2); LED_REGEX_FUNC2 = NULL; }

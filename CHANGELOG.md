@@ -2,10 +2,12 @@
 
 ## Release NEXT
 
-- Dynamic line memory management to resolve size limits.
-- Exit code modes improvement and `-x` option implementation
+- ADD dynamic line memory management to resolve size limits.
+- ADD exit code modes improvement and `-x` option implementation
+- ADD selector stop condition shift (`+N`).
+- CHANGE selector numeric stop condition is an absolute line number; use `>N` for a selected line count.
 - CHANGE substitute options `s/m/x/i/U` set regex compile flags; packed mode no longer implies `PCRE2_DOTALL`.
-- FIX various string operation bugs
+- FIX few string operation bugs
 
 ## Release 1.0.4
 

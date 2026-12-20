@@ -233,31 +233,46 @@ bool led_init_func(led_str_t* arg) {
 bool led_init_sel(led_str_t* arg) {
     led_debug("led_init_sel: %s", led_str_str(arg));
     bool rc = true;
-    if (led_str_match(arg, LED_REGEX_PLUS_INTEGER) && led.sel.type_start == SEL_TYPE_REGEX) {
-        led.sel.val_start = strtol(arg->str, NULL, 10);
-        led_debug("led_init_sel: selector start: shift after regex=%d", led.sel.val_start);
+    if (led_str_match(arg, LED_REGEX_PLUS_INTEGER)) {
+        size_t val = strtol(arg->str, NULL, 10);
+        if (led.sel.type_stop == SEL_TYPE_REGEX) {
+            led.sel.stop_regex_shift = val;
+            led_debug("led_init_sel: selector stop: shift after regex=%zu", led.sel.stop_regex_shift);
+        }
+        else if (led.sel.type_stop == SEL_TYPE_NONE && led.sel.type_start == SEL_TYPE_REGEX) {
+            led.sel.start_regex_shift = val;
+            led_debug("led_init_sel: selector start: shift after regex=%zu", led.sel.start_regex_shift);
+        }
+        else {
+            rc = false;
+        }
     }
     else if (!led.sel.type_start) {
         if (led_str_match(arg, LED_REGEX_INTEGER)) {
-            led.sel.type_start = SEL_TYPE_COUNT;
-            led.sel.val_start = strtol(arg->str, NULL, 10);
-            led_debug("led_init_sel: selector start: type number=%d", led.sel.val_start);
+            led.sel.type_start = SEL_TYPE_LINE;
+            led.sel.start_line = strtol(arg->str, NULL, 10);
+            led_debug("led_init_sel: selector start: type line=%d", led.sel.start_line);
         }
         else {
             led.sel.type_start = SEL_TYPE_REGEX;
-            led.sel.regex_start = led_str_regex_compile(arg,0);
+            led.sel.start_regex = led_str_regex_compile(arg,0);
             led_debug("led_init_sel: selector start: type regex=%s", led_str_str(arg));
         }
     }
     else if (!led.sel.type_stop) {
         if (led_str_match(arg, LED_REGEX_INTEGER)) {
+            led.sel.type_stop = SEL_TYPE_LINE;
+            led.sel.stop_line = strtol(arg->str, NULL, 10);
+            led_debug("led_init_sel: selector stop: type line=%d", led.sel.stop_line);
+        }
+        else if (led_str_match(arg, LED_REGEX_GT_INTEGER)) {
             led.sel.type_stop = SEL_TYPE_COUNT;
-            led.sel.val_stop = strtol(arg->str, NULL, 10);
-            led_debug("led_init_sel: selector stop: type number=%d", led.sel.val_stop);
+            led.sel.stop_line = strtol(arg->str + 1, NULL, 10);
+            led_debug("led_init_sel: selector stop: type count=%d", led.sel.stop_line);
         }
         else {
             led.sel.type_stop = SEL_TYPE_REGEX;
-            led.sel.regex_stop = led_str_regex_compile(arg,0);
+            led.sel.stop_regex = led_str_regex_compile(arg,0);
             led_debug("led_init_sel: selector stop: type regex=%s", led_str_str(arg));
         }
     }
@@ -408,12 +423,14 @@ for simple automatic word processing based on PCRE2 modern regular expressions.\
 \n\
 ## Selector:\n\
     <regex>              => select all lines matching with <regex>\n\
-    <n>                  => select line <n>\n\
-    <regex> <regex_stop> => select group of lines starting matching <regex> (included) until matching <regex_stop> (excluded)\n\
-    <regex> <count>      => select group of lines starting matching <regex> (included) until <count> lines are selected\n\
-    <n>     <regex_stop> => select group of lines starting line <n> (included) until matching <regex_stop> (excluded)\n\
-    <n>     <count>      => select group of lines starting line <n> (included) until <count> lines are selected\n\
-    +n                   => shift start selector boundary (stop shift not implemented yet)\n\
+    <line>               => select line <line>\n\
+    <regex> <stop_regex> => select group of lines starting matching <regex> (included) until matching <stop_regex> (excluded)\n\
+    <regex> <stop_line>  => select group of lines starting matching <regex> (included) until line <stop_line> (excluded)\n\
+    <regex> ><count>     => select group of lines starting matching <regex> (included) until <count> lines are selected\n\
+    <line>  <stop_regex> => select group of lines starting line <line> (included) until matching <stop_regex> (excluded)\n\
+    <line>  <stop_line>  => select group of lines starting line <line> (included) until line <stop_line> (excluded)\n\
+    <line>  ><count>     => select group of lines starting line <line> (included) until <count> lines are selected\n\
+    +n                   => shift selection boundary by n lines (after start_regex or stop_regex)\n\
 \n\
 ## Processor:\n\
     <function>/ (processor with no argument)\n\
@@ -672,58 +689,99 @@ void led_process_exec() {
     led_line_reset(&led.line_write);
 }
 
-bool led_process_selector() {
-    led_debug("led_process_selector: led.sel.type_start=%d %s", led.sel.type_start, led_str_str(&led.line_read.lstr));
+static void led_sel_close_block() {
+    led.sel.inboundary = false;
+    led.sel.count = 0;
+    led.sel.stop_shift = 0;
+    led.sel.selected = false;
+}
 
-    bool ready = false;
-    // stop selection on stop boundary
-    bool stop_by_regex = false;
-    if (led_line_isinit(&led.line_read) && led.sel.type_stop == SEL_TYPE_REGEX) {
-        stop_by_regex = led_str_match(&led.line_read.lstr, led.sel.regex_stop);
-        if (stop_by_regex) led.report.match_found = true;
+static bool led_sel_stop_triggered() {
+    if (led.sel.type_stop == SEL_TYPE_REGEX) {
+        bool matched = led_str_match(&led.line_read.lstr, led.sel.stop_regex);
+        if (matched) led.report.match_found = true;
+        return matched && led.sel.stop_shift == 0;
     }
-    if (!led_line_isinit(&led.line_read)
-        || (led.sel.type_stop == SEL_TYPE_NONE && led.sel.type_start != SEL_TYPE_NONE && led.sel.shift == 0)
-        || (led.sel.type_stop == SEL_TYPE_COUNT && led.sel.count >= led.sel.val_stop)
-        || stop_by_regex
-        ) {
-        led.sel.inboundary = false;
-        led.sel.count = 0;
-        led_debug("led_process_selector: stop selection");
-    }
-    if (led.sel.shift > 0) led.sel.shift--;
+    if (led.sel.stop_shift > 0) return false;
+    if (led.sel.type_stop == SEL_TYPE_LINE)
+        return led.sel.total_count == led.sel.stop_line;
+    if (led.sel.type_stop == SEL_TYPE_COUNT)
+        return led.sel.count >= led.sel.stop_line;
+    if (led.sel.type_stop == SEL_TYPE_NONE)
+        return led.sel.type_start != SEL_TYPE_NONE && led.sel.start_shift == 0;
+    return false;
+}
 
-    // start selection on start boundary
-    bool start_by_regex = false;
-    if (led_line_isinit(&led.line_read) && led.sel.type_start == SEL_TYPE_REGEX) {
-        start_by_regex = led_str_match(&led.line_read.lstr, led.sel.regex_start);
-        if (start_by_regex) led.report.match_found = true;
+static bool led_sel_start_triggered() {
+    if (led.sel.type_start == SEL_TYPE_NONE) {
+        return true;
     }
-    if (led_line_isinit(&led.line_read) && (
-        led.sel.type_start == SEL_TYPE_NONE
-        || (led.sel.type_start == SEL_TYPE_COUNT && led.sel.total_count == led.sel.val_start)
-        || start_by_regex
-        )) {
-        if (led.sel.type_start == SEL_TYPE_COUNT)
-            led.report.match_found = true;
+    else if (led.sel.type_start == SEL_TYPE_LINE) {
+        if (led.sel.total_count != led.sel.start_line) return false;
+        led.report.match_found = true;
+        return true;
+    }
+    else if (led.sel.type_start == SEL_TYPE_REGEX) {
+        bool matched = led_str_match(&led.line_read.lstr, led.sel.start_regex);
+        if (matched) led.report.match_found = true;
+        return matched;
+    }
+    return false;
+}
+
+static bool led_sel_update() {
+    // stop shift: delay the selection stop by N lines
+    if (led.sel.stop_shift > 0) {
+        led.sel.stop_shift--;
+        if (led.sel.stop_shift == 0) {
+            led_sel_close_block();
+            led_debug("led_process_selector: stop selection (shift done)");
+        }
+    }
+
+    bool stop_trigger = led_sel_stop_triggered();
+    if (stop_trigger && led.sel.inboundary) {
+        if (led.sel.stop_regex_shift > 0) {
+            led.sel.stop_shift = led.sel.stop_regex_shift;
+            led_debug("led_process_selector: stop selection shifted by %zu", led.sel.stop_regex_shift);
+        }
+        else {
+            led_sel_close_block();
+            led_debug("led_process_selector: stop selection");
+        }
+    }
+
+    if (led.sel.start_shift > 0) led.sel.start_shift--;
+
+    if (led_sel_start_triggered()) {
         led.sel.inboundary = true;
-        led.sel.shift = led.sel.val_start;
+        led.sel.start_shift = led.sel.start_regex_shift;
         led.sel.count = 0;
+        led.sel.stop_shift = 0;
         led_debug("led_process_selector: start selection");
     }
 
-    led.sel.selected = led.sel.inboundary && led.sel.shift == 0;
-    led.line_read.selected = led.sel.selected == !led.opt.invert_selected;
-
-    led_debug("led_process_selector: select inboundary=%d, shift=%d selected=%d line selected=%d", led.sel.inboundary, led.sel.shift, led.sel.selected, led.line_read.selected);
-
+    led.sel.selected = led.sel.inboundary && led.sel.start_shift == 0;
     if (led.sel.selected) led.sel.count++;
+    return led.sel.selected;
+}
+
+static bool led_sel_filter_blank(led_line_t* line) {
+    bool blank = led_line_isinit(line) && led_str_isblank(&line->lstr);
+    if (led.opt.filter_blank && blank) {
+        led.report.change_done = true;
+        return true;
+    }
+    return false;
+}
+
+static bool led_sel_prepare_output() {
+    bool ready = false;
 
     if (led.opt.pack_selected) {
         if (led_line_isselected(&led.line_read)) {
             led_debug("led_process_selector: pack: append to ready");
-            bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
-            if (!(led.opt.filter_blank && blank)) {
+            if (!led_sel_filter_blank(&led.line_read)) {
                 if (led_line_isinit(&led.line_prep)) {
                     if (led_str_iscontent(&led.line_prep.lstr))
                         led_line_app_uchar(&led.line_prep, '\n');
@@ -731,9 +789,6 @@ bool led_process_selector() {
                 }
                 else
                     led_line_cpy(&led.line_prep, &led.line_read);
-            }
-            else {
-                led.report.change_done = true;
             }
             led_line_select(&led.line_prep, true);
             led_line_reset(&led.line_read);
@@ -744,25 +799,39 @@ bool led_process_selector() {
         }
         else {
             led_debug("led_process_selector: pack: no selection");
-            bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
-            if (!(led.opt.filter_blank && blank))
+            if (!led_sel_filter_blank(&led.line_read))
                 led_line_cpy(&led.line_prep, &led.line_read);
-            else
-                led.report.change_done = true;
             led_line_reset(&led.line_read);
             ready = true;
         }
     }
     else {
-        bool blank = led_line_isinit(&led.line_read) && led_str_isblank(&led.line_read.lstr);
-        if (!(led.opt.filter_blank && blank))
+        if (!led_sel_filter_blank(&led.line_read))
             led_line_cpy(&led.line_prep, &led.line_read);
-        else
-            led.report.change_done = true;
         led_line_reset(&led.line_read);
         ready = true;
     }
 
+    return ready;
+}
+
+bool led_process_selector() {
+    led_debug("led_process_selector: led.sel.type_start=%d %s", led.sel.type_start, led_str_str(&led.line_read.lstr));
+
+    bool selected = false;
+    if (led_line_isinit(&led.line_read)) {
+        selected = led_sel_update();
+    }
+    else {
+        led_sel_close_block();
+        if (led.sel.start_shift > 0) led.sel.start_shift--;
+        led_debug("led_process_selector: stop selection");
+    }
+
+    led.line_read.selected = selected == !led.opt.invert_selected;
+    led_debug("led_process_selector: select inboundary=%d, start_shift=%zu selected=%d line selected=%d", led.sel.inboundary, led.sel.start_shift, led.sel.selected, led.line_read.selected);
+
+    bool ready = led_sel_prepare_output();
     led_debug("led_process_selector: line ready to process=%d", ready);
     return ready;
 }

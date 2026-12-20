@@ -813,7 +813,7 @@ The following file options write filenames to STDOUT instead of file content. Th
 - `-v` verbose to STDERR
 - `-r` report to STDERR
 - `-q` quiet, do not output anything (exit code only) (not implemented yet)
-- `-e` filter blank lines
+- `-e` filter read blank lines
 - `-x` exit code on output value (`LED_SUCCESS` = output not empty, `LED_NO_RESULT` = output empty, `LED_ERR_*` = error)
 - `-h` display help
 
